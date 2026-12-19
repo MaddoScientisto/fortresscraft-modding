@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ArrayOfCraftData xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <CraftData>
+    <Key>MaddoScientisto.WoodenStorageCrate</Key>
+    <Category>storage</Category>
+    <Tier>0</Tier>
+    <CraftedKey>MaddoScientisto.StorageCrate</CraftedKey>
+    <CraftedAmount>1</CraftedAmount>
+    <Costs>
+      <CraftCost>
+        <Key>WoodenPlanks</Key>
+        <Amount>5</Amount>
+      </CraftCost>
+    </Costs>
+    <ResearchCost>1</ResearchCost>
+    <Description>A simple wooden crate for manually storing items. Cannot be automated. Multiple crates can connect to increase storage space.</Description>
+    <Hint>Connect multiple crates together to increase available inventory space.</Hint>
+    <ResearchRequirements>
+      <Research>Base Building</Research>
+    </ResearchRequirements>
+  </CraftData>
+</ArrayOfCraftData>

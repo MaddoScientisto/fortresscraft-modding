@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ArrayOfTerrainDataEntry xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <TerrainDataEntry>
+    <Key>MaddoScientisto.StorageCrate</Key>
+    <Name>Storage Crate</Name>
+    <IconName>StorageCrate</IconName>
+    <Description>Simple storage solution. Items must be moved by hand.</Description>
+    <LayerType>PrimaryTerrain</LayerType>
+    <TopTexture>4</TopTexture>
+    <SideTexture>4</SideTexture>
+    <BottomTexture>4</BottomTexture>
+    <GUITexture>4</GUITexture>
+    <isSolid>true</isSolid>
+    <isTransparent>false</isTransparent>
+    <isHollow>false</isHollow>
+    <isColorised>true</isColorised>
+    <isGlass>false</isGlass>
+    <isPassable>false</isPassable>
+    <hasObject>false</hasObject>
+    <hasEntity>true</hasEntity>
+    <Category>Machine</Category>
+    <AudioWalkType>Wood</AudioWalkType>
+    <AudioBuildType>Dirt</AudioBuildType>
+    <AudioDestroyType>None</AudioDestroyType>
+    <Values>
+      <ValueEntry>
+        <Key>MaddoScientisto.StorageCrate</Key>
+        <Name>Storage Crate</Name>
+        <IconName>StorageCrate</IconName>
+        <ObjectName>StorageCrate</ObjectName>
+      </ValueEntry>
+    </Values>
+    <tags>
+      <tag>Voxel</tag>
+      <tag>Wood</tag>
+      <tag>Machinery</tag>
+    </tags>
+  </TerrainDataEntry>
+</ArrayOfTerrainDataEntry>

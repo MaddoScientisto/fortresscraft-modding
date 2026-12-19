@@ -1,0 +1,45 @@
+# .NET build and test output
+**/bin/
+**/obj/
+**/artifacts/
+**/TestResults/
+*.cache
+*.cachefile
+*.coverage
+*.coveragexml
+*.pdb
+*.mdb
+*.trx
+*.nupkg
+
+# Keep packaged mod DLLs under mods/; they are deployable content.
+
+# IDE state
+.vs/
+.idea/
+*.user
+*.userosscache
+*.suo
+*.sln.docstates
+
+# Local environment settings
+.env
+.env.*
+!.env.example
+
+# Logs and temporary files
+*.log
+*.tmp
+*.bak
+*.swp
+*~
+
+# Generated Ghidra project data
+analysis/**/project/
+*.gpr
+*.rep/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+Desktop.ini

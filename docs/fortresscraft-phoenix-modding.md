@@ -1,0 +1,274 @@
+# FortressCraft: Phoenix Modding
+
+## Scope and compatibility
+
+FortressCraft: Phoenix is Steam AppID `1038080`, built on Unity Mono. The
+inspected build is `0.57a - Convey Or Die!` (`6000.2.7f2`). Its managed game
+assembly is at
+`SteamLibrary\steamapps\common\FortressCraft  Phoenix\FortressCraftPhoenix_Data\Managed\Assembly-CSharp.dll`
+(SHA-256 `d88e33bc388ee6cf9a7731e5773e6cadee6f74c7a390f8073c7bdc6c956bafd9`).
+
+The supplied `SteamLibrary\steamapps\common\FortressCraft` installation is
+FortressCraft Evolved (AppID `254200`), not FortressCraft Classic. Evolved and
+Phoenix are separate games with separate assemblies and content data. Phoenix
+contains an Evolved Patch 23 modding API PDF, but it is historical guidance,
+not a Phoenix API contract. Do not copy Evolved numeric IDs, assets, framework
+targets, or unverified XML assumptions into Phoenix.
+
+## Locations
+
+| Purpose | Path |
+|---|---|
+| Phoenix installation | `SteamLibrary\steamapps\common\FortressCraft  Phoenix` |
+| Phoenix default data | `SteamLibrary\steamapps\common\FortressCraft  Phoenix\Default\Data` |
+| Local Mods root | `%LOCALAPPDATA%\ProjectorGames\FortressCraftPhoenix\Mods` |
+| User data and saves | `%USERPROFILE%\AppData\LocalLow\ProjectorGames\FortressCraftPhoenix` |
+| Workshop content | `SteamLibrary\steamapps\workshop\content\1038080` |
+
+Phoenix's `ModManager.GetModPath` resolves the local Mods root from
+`LocalApplicationData` and the game's company/product names. This is separate
+from the LocalLow user-data folder and the Steam Workshop content root. Keep
+installed game data read-only; place mod files under the Mods root.
+
+The Evolved guide documents a local package layout of
+`<ModsRoot>\<ModId>\<Version>\mod.config` with XML under `Xml\` and an optional
+plugin DLL beside the manifest. Phoenix has a native local Mods root and XML
+loaders, but the complete version-folder discovery contract has not been
+independently confirmed. Workshop content is installed separately and should
+not be used to infer the local layout.
+
+## Native mod API
+
+Phoenix's managed assembly contains `ModManager`, `ModConfiguration`,
+`ModConfigurations`, `ModMappings`, `FortressCraftMod`, `ServerMod`, and
+`ModRegistrationData`. `ModManager` includes configuration loading, client-mod
+loading, handler registration, plugin loading, and Workshop operations.
+`mod.config` is deserialized as a `ModConfiguration`; observed configuration
+fields include mod ID, name, version, local/server-only flags, and Workshop
+metadata.
+
+For code extensions, `LoadPlugins` searches for `plugin_*.dll`, applies the
+game's plugin security confirmation, loads plugin assemblies, and attaches
+classes derived from `FortressCraftMod` to a game object. `FortressCraftMod`
+and `ModRegistrationData` expose entity-handler and entity-UI registration
+surfaces. Prefer native XML data when it can use existing game behavior; use a
+plugin only when the required behavior needs code.
+
+The exact supported .NET target and all Phoenix plugin signatures have not
+been verified. No BepInEx or MelonLoader installation was found in the
+inspected game folder; an external loader is not required by the native
+mechanism described above.
+
+## XML data formats
+
+`XMLParser.ReadXML(string, Type)` uses .NET `XmlSerializer`. The native mod
+loader does not load every XML file found in `Default\Data`; it has specific
+paths and types:
+
+| Mod file | Deserialized type | Root and record element | Notes |
+|---|---|---|---|
+| `mod.config` | `ModConfiguration` | `ModConfiguration` | Mod metadata. |
+| `Xml\TerrainData.xml` | `OverrideTerrainDataEntry[]` | `ArrayOfTerrainDataEntry` / `TerrainDataEntry` | Wrapper type keeps the base terrain element names. |
+| `Xml\Ores.xml` | `ModCustomOreGenerationParams[]` | Expected `ArrayOfModCustomOreGenerationParams` / `ModCustomOreGenerationParams` | Type/root are inferred from the loader's `ReadXML` type argument; no shipped Ores example was found to verify the serialized root. |
+| `Xml\<FileName>` from the base `RecipeSets.xml` | `OverrideCraftData[]` | `ArrayOfCraftData` / `CraftData` | Only recipe-set filenames already defined by the game are iterated. |
+
+Do not treat arbitrary XML files as supported mod inputs. The inspected
+`ModManager` path does not load mod `Items.xml`, `Research.xml`, or
+`RecipeSets.xml`; those are base-data inputs. Recipes may refer to existing
+research and scan names, but the inspected XML route does not add their
+definitions. A plugin could implement its own file parser, which is outside
+these native formats.
+
+### `mod.config`
+
+The root is `<ModConfiguration>`. The serialized type exposes these fields:
+
+| Field | Type |
+|---|---|
+| `Id`, `Name`, `Description` | string |
+| `Version` | integer |
+| `IsLocalMod`, `IsServerOnlyMod`, `IsWorkshopMod` | boolean |
+| `ChangeNode`, `Visability`, `Path`, `Tags` | string |
+| `WorkshopModId` | Steam published-file ID |
+
+`Visability` is the spelling in the assembly. The fields are observed on the
+configuration type; the required fields and defaults for a hand-authored
+manifest have not all been established.
+
+### `Xml\TerrainData.xml`
+
+The mod loader deserializes `OverrideTerrainDataEntry[]`, whose
+`XmlType(TypeName = "TerrainDataEntry")` preserves the base file's root and
+record names. `Values` uses the `ValueEntry` array item name. The minimal
+shape is:
+
+```xml
+<ArrayOfTerrainDataEntry>
+  <TerrainDataEntry>
+    <Key>AuthorId.BlockName</Key>
+    <Name>Example block</Name>
+    <Values>
+      <ValueEntry>
+        <Key>AuthorId.ItemName</Key>
+        <Name>Example item</Name>
+      </ValueEntry>
+    </Values>
+    <tags>
+      <tag>Voxel</tag>
+    </tags>
+  </TerrainDataEntry>
+</ArrayOfTerrainDataEntry>
+```
+
+The mod wrapper's fields (optional value types are nullable, so omission can
+be distinguished from `false` or zero) are:
+
+| Group | Fields |
+|---|---|
+| Identity and display | `Key`, `CubeType`, `Name`, `IconName`, `ObjectName`, `Description` |
+| Material and appearance | `ResearchValue`, `Hardness`, `MaxStack`, `DecomposeValue`, `Fuel`, `Values`, `DefaultValue`, `LayerType`, `TopTexture`, `SideTexture`, `BottomTexture`, `GUITexture`, `Stages`, `Hidden` |
+| Behavior flags | `isSolid`, `isTransparent`, `isHollow`, `isGlass`, `isGarbage`, `isPassable`, `isColorised`, `isPaintable`, `isReinforced`, `hasObject`, `hasEntity`, `isMultiBlockMachine`, `isLegacyMod` |
+| Drops and classification | `PickReplacement`, `TypeDroppedOnDig`, `ItemDroppedOnDig`, `QuantityDroppedOnDig`, `Category`, `OreType`, `AudioWalkType`, `AudioBuildType`, `AudioDestroyType` |
+| Mod/custom data | `Custom`, `tags`, `removeTags`, `IsOverride` |
+
+Nested records:
+
+- Each `Values` item is a `ValueEntry`. Its fields are `IsOverride`, `Value`,
+  `Key`, `Name`, `IconName`, `ObjectName`, `Description`, `ResearchValue`,
+  `Hardness`, `TypeDroppedOnDig`, `ItemDroppedOnDig`, `QuantityDroppedOnDig`,
+  and `Custom`.
+- `Fuel` has `Energy`, `ParticleEffect`, `ParticleLifetime`, and
+  `ParticleColor`.
+- Each `Stages` item is a `Stage` with `Id`, `RangeMinimum`, `RangeMaximum`,
+  `TopTexture`, `SideTexture`, `BottomTexture`, and `GUITexture`. Its override
+  wrapper also has `Delete` and `IconName`.
+- `Custom` contains a `Values` list of `CustomXmlValue` records with `Key` and
+  `Value`. No stock terrain entry using this structure was found.
+
+Terrain parser behavior observed in Phoenix:
+
+- New cube and cube-value keys start with a unique author ID, then a period,
+  then the rest of the key. Value keys must be globally unique.
+- The game assigns cube and value IDs. Omit `CubeType` and `Value` for new
+  entries rather than hardcoding numeric IDs.
+- Set `IsOverride` when overriding an existing entry. An override for an
+  absent key is ignored; a duplicate new key is ignored unless marked as an
+  override. `removeTags` removes tags from an overridden entry.
+- `ModEntityHandler` is runtime-only and marked `[XmlIgnore]`; it is not an XML
+  class-name field. `ObjectName` is accepted by the wrapper. `IconName` names
+  an icon key, not an image; custom UI-icon asset loading has not been
+  confirmed.
+
+### Recipe XML
+
+`CraftData.LoadEntries` reads the game's `Default\Data\RecipeSets.xml`, then
+checks each listed `FileName` under each mod's `Xml` directory. A mod cannot
+add a recipe set by supplying its own `RecipeSets.xml`. The inspected base
+file defines:
+
+| Set ID | File |
+|---|---|
+| `Manufacturer` | `ManufacturerRecipes.xml` |
+| `BasicMissileAssembler` | `BasicMissileAssemblerRecipes.xml` |
+| `Coiler` | `CoilerRecipes.xml` |
+| `Extruder` | `ExtruderRecipes.xml` |
+| `PCBAssembler` | `PCBAssemblerRecipes.xml` |
+| `PipeExtruder` | `PipeExtruderRecipes.xml` |
+| `Refinery` | `RefineryRecipes.xml` |
+| `ResearchAssembler` | `ResearchAssemblerRecipes.xml` |
+| `Smelter` | `SmelterRecipes.xml` |
+| `Stamper` | `StamperRecipes.xml` |
+| `BlastFurnace` | `BlastFurnaceRecipes.xml` |
+
+Each recipe file uses `ArrayOfCraftData` with `CraftData` records. The mod
+loader reads them through `OverrideCraftData[]`, which maps to the same
+element name. The wrapper fields are `Key`, `Delete`, `IsOverride`,
+`Category`, `Tier`, `CraftedKey`, `CraftedName`, `CraftedAmount`,
+`RecommendedBatches`, `CraftTime`, `Costs`, `ResearchRequirements`,
+`RemoveResearchRequirements`, `ScanRequirements`, `RemoveScanRequirements`,
+`ResearchCost`, `RequiredModule`, `Description`, `Hint`, `CanCraftAnywhere`,
+`CanBeAutomated`, `MasterRecipe`, and `Custom`. The selected filename
+determines the recipe set; the wrapper has no `RecipeSet` field.
+
+Nested recipe elements use the names shown in the shipped data:
+
+```xml
+<ArrayOfCraftData>
+  <CraftData>
+    <Key>AuthorId.RecipeName</Key>
+    <Category>example</Category>
+    <Tier>0</Tier>
+    <CraftedKey>ExistingItemKey</CraftedKey>
+    <CraftedAmount>1</CraftedAmount>
+    <Costs>
+      <CraftCost>
+        <Key>ExistingCostKey</Key>
+        <Amount>2</Amount>
+      </CraftCost>
+    </Costs>
+    <ResearchRequirements>
+      <Research>ExistingResearchName</Research>
+    </ResearchRequirements>
+    <ScanRequirements>
+      <Scan>ExistingScanName</Scan>
+    </ScanRequirements>
+  </CraftData>
+</ArrayOfCraftData>
+```
+
+The mod cost wrapper accepts `Key`, `Name`, `Delete`, and nullable `Amount`.
+The base `CraftCost` runtime type also has `ItemType`, `CubeType`, and
+`CubeValue`; these are not fields on the mod override wrapper. Use a unique
+author-prefixed recipe key and references that resolve to game item/value
+keys. The `IsOverride` and `Delete` controls are present in the wrapper; exact
+conflict precedence has not been independently characterized.
+
+### `Xml\Ores.xml`
+
+`ModManager.LoadModXmlOres` checks this exact mod-relative path, calls
+`XMLParser.ReadXML`, then passes ore records to `BiomeLayer.AddNewOre`. The
+record type is `ModCustomOreGenerationParams`; its fields are:
+`MinDepth`, `MaxDepth`, `CubeNum`, `CubeKey`, `Zoom`, `ZoomH`, `Seed`,
+`IsStretched`, `CanSpawnInAir`, `IsExposed`, `OreRange`, `OreDensity`,
+`PlentifulDensity`, `RapidDensity`, `ProbabilityScalar`, and `OreMin`.
+
+The loader's validation strings require `CubeKey` or `CubeNum`, `MinDepth`,
+`MaxDepth`, and `Zoom`; `ZoomH` is additionally required when `IsStretched`
+is true. The array root shown in the loader table is inferred from its type
+argument and the default `XmlSerializer` array naming convention, not
+validated against a shipped mod example. Units, numeric bounds, and defaults
+for optional ore fields remain unverified.
+
+### Evidence and limits
+
+These formats were recovered by static inspection of the installed
+`Assembly-CSharp.dll` (SHA-256 recorded above; MVID
+`4ba6f739-0e36-4aa2-b3a7-76dd1a351d9b`) and comparison with
+`Default\Data\TerrainData.xml`, `RecipeSets.xml`, and the shipped recipe XML.
+Relevant code includes `XMLParser.ReadXML`, `ModManager.LoadModXmlOres`,
+`TerrainData.LoadEntries`, and `CraftData.LoadEntries`. Static type metadata
+proves accepted field names and loader paths, not that every entry or
+optional field works at runtime. No game launch or manual test was performed.
+
+## Textures
+
+The mod texture loader references a `Textures` folder with
+`terrain-diffuse.png` and `terrain-normal.png`, and logs that it assigns diffuse
+and normal maps to terrain. This is not evidence that mods can add arbitrary
+UI icons. Terrain texture indices and atlas layout are Phoenix-specific; do
+not copy Evolved indices.
+
+## Verification and limits
+
+The findings above are from static inspection of the installed assembly and
+data files. No game launch or runtime mod test was performed. Static presence
+of a loader or registration method does not prove that a particular package,
+plugin, or data entry works in game. Test changes in a disposable single-player
+world, check the game's log on failure, and verify multiplayer requirements
+before sharing a mod.
+
+Public references:
+
+- [FortressCraft: Phoenix on Steam](https://store.steampowered.com/app/1038080/FortressCraft_Phoenix/)
+- [Developer discussion: Phoenix and Evolved](https://steamcommunity.com/app/1038080/discussions/0/604152368068619836/)
+- [Developer discussion: Phoenix modding plans](https://steamcommunity.com/app/1038080/discussions/0/604152368068619858/)
