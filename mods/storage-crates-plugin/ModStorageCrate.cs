@@ -5,7 +5,11 @@ using UnityEngine;
 
 public sealed class ModStorageCrate : StorageCrate
 {
+    private const float GroupScanRetryIntervalSeconds = 0.5f;
+
     private string mLastGroupScanDiagnostic;
+    private bool mGroupNeedsRebuild = true;
+    private float mNextGroupScanTime;
 
     public ModStorageCrate(
         Segment segment,
@@ -19,21 +23,32 @@ public sealed class ModStorageCrate : StorageCrate
         : base(segment, x, y, z, cube, flags, value, fromDisk)
     {
         mType = eSegmentEntity.Mod;
+        mbNeedsUnityUpdate = true;
+        EnsureTemporaryCenter();
+    }
+
+    public override void UnityUpdate()
+    {
+        base.UnityUpdate();
+
+        if (!mGroupNeedsRebuild
+            || mSegment == null
+            || WorldScript.instance == null
+            || Time.time < mNextGroupScanTime)
+        {
+            return;
+        }
+
+        mNextGroupScanTime = Time.time + GroupScanRetryIntervalSeconds;
+        if (!TryRebuildGroup(out string pendingReason))
+        {
+            LogPendingGroupScan(pendingReason);
+        }
     }
 
     public override void LowFrequencyUpdate()
     {
-        if (mSegment == null || WorldScript.instance == null)
-        {
-            mbNeedsLowFrequencyUpdate = false;
-            return;
-        }
-
-        if (!TryRebuildGroup(out string pendingReason))
-        {
-            LogPendingGroupScan(pendingReason);
-            return;
-        }
+        mbNeedsLowFrequencyUpdate = false;
     }
 
     private bool TryRebuildGroup(out string pendingReason)
@@ -76,14 +91,20 @@ public sealed class ModStorageCrate : StorageCrate
 
             }
 
-            if (changed && WorldScript.mbIsServer)
+            if (changed)
             {
-                crate.MarkDirtyDelayed();
-                crate.RequestImmediateNetworkUpdate();
+                crate.mbNetworkUpdated = true;
+                if (WorldScript.mbIsServer)
+                {
+                    crate.MarkDirtyDelayed();
+                    crate.RequestImmediateNetworkUpdate();
+                }
             }
 
             groupChanged |= changed;
             crate.mbNeedsLowFrequencyUpdate = false;
+            crate.mGroupNeedsRebuild = false;
+            crate.mbNeedsUnityUpdate = false;
         }
 
         if (groupChanged)
@@ -153,9 +174,18 @@ public sealed class ModStorageCrate : StorageCrate
         return false;
     }
 
+    public override void Read(BinaryReader reader, int entityVersion)
+    {
+        base.Read(reader, entityVersion);
+        mGroupNeedsRebuild = true;
+        EnsureTemporaryCenter();
+    }
+
     public override void ReadNetworkUpdate(BinaryReader reader)
     {
         base.ReadNetworkUpdate(reader);
+        mGroupNeedsRebuild = true;
+        EnsureTemporaryCenter();
         QueueLowFrequencyUpdate();
     }
 
@@ -294,10 +324,30 @@ public sealed class ModStorageCrate : StorageCrate
         mnConnectedZ = 0;
         mConnectedCrates.Clear();
         mState = State.LookingForCenter;
+        mGroupNeedsRebuild = true;
+        EnsureTemporaryCenter();
+    }
+
+    private void EnsureTemporaryCenter()
+    {
+        if (mbIsCenter || mConnectedCenter != null)
+        {
+            return;
+        }
+
+        mbIsCenter = true;
+        mConnectedCenter = null;
+        mnConnectedX = 0;
+        mnConnectedY = 0;
+        mnConnectedZ = 0;
+        mConnectedCrates.Clear();
+        mState = State.Connected;
     }
 
     private void QueueLowFrequencyUpdate()
     {
+        mGroupNeedsRebuild = true;
+        mbNeedsUnityUpdate = true;
         mbNeedsLowFrequencyUpdate = true;
         if (mSegment == null)
         {
@@ -337,24 +387,335 @@ public sealed class ModStorageCrate : StorageCrate
     }
 }
 
-public sealed class ModStorageCrateWindow : StorageCrateWindow
+public sealed class ModStorageCrateWindow : BaseMachineWindow
 {
+    private const int SlotsPerRow = 5;
+    private const int SlotSpacing = 60;
+    private const int GridOffsetY = 60;
+
+    private readonly StorageCrateWindow mCrateInteractions = new StorageCrateWindow();
+    private StorageCrate[] mRenderedGroup;
+    private string[] mRenderedIcons = Array.Empty<string>();
+    private Color[] mRenderedColors = Array.Empty<Color>();
+    private string[] mRenderedStackLabels = Array.Empty<string>();
+    private string mRenderedSummary;
+
     public override void SpawnWindow(SegmentEntity targetEntity)
     {
         if (targetEntity is not ModStorageCrate crate)
         {
             Debug.LogError(
                 $"[Storage Crates] Cannot open crate UI for entity type '{targetEntity?.GetType().Name ?? "null"}'.");
+            HideWindow();
             return;
         }
 
         if (!crate.EnsureWindowGroup())
         {
-            GenericMachinePanelScript.instance.Hide();
-            UIManager.RemoveUIRules("Machine");
+            HideWindow();
             return;
         }
 
-        base.SpawnWindow(crate);
+        StorageCrate center = crate.GetCenter();
+        if (center == null)
+        {
+            Debug.LogError("[Storage Crates] Cannot draw crate UI without a group center.");
+            HideWindow();
+            return;
+        }
+
+        DrawWindow(center);
+    }
+
+    public override void UpdateMachine(SegmentEntity targetEntity)
+    {
+        if (targetEntity is not ModStorageCrate crate)
+        {
+            HideWindow();
+            return;
+        }
+
+        if (targetEntity.mbNetworkUpdated)
+        {
+            targetEntity.mbNetworkUpdated = false;
+        }
+
+        if (mRenderedGroup == null)
+        {
+            return;
+        }
+
+        StorageCrate center = crate.GetCenter();
+        if (!IsRenderedGroupCurrent(center))
+        {
+            manager.ClearWindow();
+            SpawnWindow(crate);
+            if (mRenderedGroup == null)
+            {
+                return;
+            }
+        }
+
+        center = crate.GetCenter();
+        if (center == null || !IsRenderedGroupCurrent(center))
+        {
+            manager.ClearWindow();
+            SpawnWindow(crate);
+            return;
+        }
+
+        RefreshWindow(center);
+    }
+
+    private void DrawWindow(StorageCrate center)
+    {
+        mRenderedGroup = new StorageCrate[center.mConnectedCrates.Count + 1];
+        mRenderedGroup[0] = center;
+        for (int i = 0; i < center.mConnectedCrates.Count; i++)
+        {
+            mRenderedGroup[i + 1] = center.mConnectedCrates[i];
+        }
+
+        int totalSlots = 0;
+        foreach (StorageCrate crate in mRenderedGroup)
+        {
+            totalSlots += crate.mItems.Length;
+        }
+
+        mRenderedIcons = new string[totalSlots];
+        mRenderedColors = new Color[totalSlots];
+        mRenderedStackLabels = new string[totalSlots];
+        mRenderedSummary = null;
+
+        UIManager.instance.ShowInventoryPanel();
+        Transform labelHolder = GenericMachinePanelScript.instance.Label_Holder.transform;
+        Vector3 labelPosition = labelHolder.position;
+        labelHolder.position = new Vector3(labelPosition.x, labelPosition.y, 69.3f);
+        manager.SetTitle(PersistentSettings.GetString("Storage Crate"));
+        manager.AddBigLabel(
+            "UsedStorage",
+            GetStorageSummary(mRenderedGroup),
+            Color.white,
+            10,
+            0);
+        manager.AddBigLabel(
+            "ConnectedCrates",
+            $"{mRenderedGroup.Length} crates",
+            Color.cyan,
+            180,
+            0);
+
+        int slotNumber = 0;
+        for (int crateIndex = 0; crateIndex < mRenderedGroup.Length; crateIndex++)
+        {
+            StorageCrate crate = mRenderedGroup[crateIndex];
+            for (int itemIndex = 0; itemIndex < crate.mItems.Length; itemIndex++)
+            {
+                string slotName = GetSlotName(crateIndex, itemIndex);
+                GetSlotDisplay(crate.mItems[itemIndex], out string icon, out Color color, out string stackLabel);
+
+                int column = slotNumber % SlotsPerRow;
+                int row = slotNumber / SlotsPerRow;
+                int x = column * SlotSpacing + 10;
+                int y = row * SlotSpacing + GridOffsetY;
+                manager.AddIcon(slotName, icon, color, x, y);
+                manager.AddLabel(
+                    GenericMachineManager.LabelType.OneLineHalfWidth,
+                    GetStackLabelName(slotNumber),
+                    stackLabel,
+                    Color.white,
+                    background: false,
+                    x + 28,
+                    y + 17);
+
+                mRenderedIcons[slotNumber] = icon;
+                mRenderedColors[slotNumber] = color;
+                mRenderedStackLabels[slotNumber] = stackLabel;
+                slotNumber++;
+            }
+        }
+
+        mRenderedSummary = GetStorageSummary(mRenderedGroup);
+    }
+
+    private void RefreshWindow(StorageCrate center)
+    {
+        int slotNumber = 0;
+        int usedSlots = 0;
+
+        for (int crateIndex = 0; crateIndex < mRenderedGroup.Length; crateIndex++)
+        {
+            StorageCrate crate = mRenderedGroup[crateIndex];
+            for (int itemIndex = 0; itemIndex < crate.mItems.Length; itemIndex++)
+            {
+                ItemBase item = crate.mItems[itemIndex];
+                if (item != null)
+                {
+                    usedSlots++;
+                }
+
+                GetSlotDisplay(item, out string icon, out Color color, out string stackLabel);
+                if (!string.Equals(mRenderedIcons[slotNumber], icon, StringComparison.Ordinal)
+                    || !mRenderedColors[slotNumber].Equals(color))
+                {
+                    manager.UpdateIcon(GetSlotName(crateIndex, itemIndex), icon, color);
+                    mRenderedIcons[slotNumber] = icon;
+                    mRenderedColors[slotNumber] = color;
+                }
+
+                if (!string.Equals(mRenderedStackLabels[slotNumber], stackLabel, StringComparison.Ordinal))
+                {
+                    manager.UpdateLabel(GetStackLabelName(slotNumber), stackLabel, Color.white);
+                    mRenderedStackLabels[slotNumber] = stackLabel;
+                }
+
+                slotNumber++;
+            }
+        }
+
+        string summary = GetStorageSummary(usedSlots, mRenderedIcons.Length);
+        if (!string.Equals(mRenderedSummary, summary, StringComparison.Ordinal))
+        {
+            manager.UpdateLabel("UsedStorage", summary, Color.white);
+            mRenderedSummary = summary;
+        }
+    }
+
+    private bool IsRenderedGroupCurrent(StorageCrate center)
+    {
+        if (center == null
+            || mRenderedGroup == null
+            || mRenderedGroup.Length != center.mConnectedCrates.Count + 1
+            || !ReferenceEquals(mRenderedGroup[0], center))
+        {
+            return false;
+        }
+
+        int slotCount = center.mItems.Length;
+        for (int i = 0; i < center.mConnectedCrates.Count; i++)
+        {
+            StorageCrate connectedCrate = center.mConnectedCrates[i];
+            if (!ReferenceEquals(mRenderedGroup[i + 1], connectedCrate))
+            {
+                return false;
+            }
+
+            slotCount += connectedCrate.mItems.Length;
+        }
+
+        return slotCount == mRenderedIcons.Length;
+    }
+
+    public override void ButtonEnter(string name, SegmentEntity targetEntity)
+    {
+        mCrateInteractions.ButtonEnter(name, targetEntity);
+    }
+
+    public override void ButtonLeave(string name, SegmentEntity targetEntity)
+    {
+        mCrateInteractions.ButtonLeave(name, targetEntity);
+    }
+
+    public override List<HandbookContextEntry> GetContextualHelp(SegmentEntity targetEntity)
+    {
+        return mCrateInteractions.GetContextualHelp(targetEntity);
+    }
+
+    public override ItemBase GetDragItem(string name, SegmentEntity targetEntity)
+    {
+        return mCrateInteractions.GetDragItem(name, targetEntity);
+    }
+
+    public override bool RemoveItem(
+        string name,
+        ItemBase originalItem,
+        ItemBase swapitem,
+        SegmentEntity targetEntity)
+    {
+        return mCrateInteractions.RemoveItem(name, originalItem, swapitem, targetEntity);
+    }
+
+    public override void HandleItemDrag(
+        string name,
+        ItemBase draggedItem,
+        DragAndDropManager.DragRemoveItem dragDelegate,
+        SegmentEntity targetEntity)
+    {
+        mCrateInteractions.HandleItemDrag(name, draggedItem, dragDelegate, targetEntity);
+    }
+
+    private void HideWindow()
+    {
+        mRenderedGroup = null;
+        mRenderedIcons = Array.Empty<string>();
+        mRenderedColors = Array.Empty<Color>();
+        mRenderedStackLabels = Array.Empty<string>();
+        mRenderedSummary = null;
+        GenericMachinePanelScript.instance.Hide();
+        UIManager.RemoveUIRules("Machine");
+    }
+
+    private static string GetSlotName(int crateIndex, int itemIndex)
+    {
+        return $"crate{crateIndex}item{itemIndex}";
+    }
+
+    private static string GetStackLabelName(int slotNumber)
+    {
+        return $"StackSize{slotNumber}";
+    }
+
+    private static string GetStorageSummary(StorageCrate[] crates)
+    {
+        int totalSlots = 0;
+        int usedSlots = 0;
+        foreach (StorageCrate crate in crates)
+        {
+            totalSlots += crate.mItems.Length;
+            foreach (ItemBase item in crate.mItems)
+            {
+                if (item != null)
+                {
+                    usedSlots++;
+                }
+            }
+        }
+
+        return GetStorageSummary(usedSlots, totalSlots);
+    }
+
+    private static string GetStorageSummary(int usedSlots, int totalSlots)
+    {
+        return string.Format(PersistentSettings.GetString("Used_X_X"), usedSlots, totalSlots);
+    }
+
+    private static void GetSlotDisplay(
+        ItemBase item,
+        out string icon,
+        out Color color,
+        out string stackLabel)
+    {
+        icon = "empty";
+        color = Color.white;
+        stackLabel = string.Empty;
+        if (item == null)
+        {
+            return;
+        }
+
+        Util.GetIconAndCount(item, out icon, out _, out color);
+        int count = ItemManager.GetCurrentStackSize(item);
+        if (count == 100)
+        {
+            stackLabel = count.ToString();
+        }
+        else if (count < 10)
+        {
+            stackLabel = $"   {count}";
+        }
+        else
+        {
+            stackLabel = $" {count}";
+        }
     }
 }

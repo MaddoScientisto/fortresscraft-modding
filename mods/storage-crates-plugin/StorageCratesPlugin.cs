@@ -16,8 +16,9 @@ public sealed class StorageCratesPlugin : FortressCraftMod
         }
 
         registration.RegisterEntityHandler(CrateKey);
-        registration.RegisterEntityUI(CrateKey, new ModStorageCrateWindow());
-        Debug.Log($"[Storage Crates] Registered entity handler and UI for '{CrateKey}'.");
+        registration.RegisterEntityUI(CrateKey, new StorageCrateWindow());
+        Debug.Log(
+            $"[Storage Crates] Registered entity handler and {nameof(StorageCrateWindow)} UI for '{CrateKey}'.");
         return registration;
     }
 

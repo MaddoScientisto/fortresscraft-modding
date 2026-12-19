@@ -6,6 +6,7 @@
     <Tier>0</Tier>
     <CraftedKey>MaddoScientisto.StorageCrate</CraftedKey>
     <CraftedAmount>1</CraftedAmount>
+    <CraftTime>2</CraftTime>
     <Costs>
       <CraftCost>
         <Key>WoodenPlanks</Key>

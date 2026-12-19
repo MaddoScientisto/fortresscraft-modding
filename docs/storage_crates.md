@@ -2,21 +2,21 @@
 
 ## Conclusion
 
-Phoenix still ships `StorageCrate` and `StorageCrateWindow`, but direct construction of `StorageCrate` is not sufficient for a mod block. The built-in constructor tags the entity as `eSegmentEntity.StorageCrate`, while a mod terrain block is loaded as `eSegmentEntity.Mod`; the prior save-load error is consistent with that mismatch. The built-in grouping code also hardcodes cube `526` and looks up `eSegmentEntity.StorageCrate`, so it cannot discover dynamically assigned mod cubes. The adapter uses a `ModStorageCrate` subclass that retains the built-in inventory and persistence while identifying as `Mod` and grouping adjacent mod crates by their assigned cube type. The user confirmed that the crate inventory opens and that adjacent crates now show their shared inventory after the group-state/network synchronization fix. The latest build compiled successfully. Automation isolation and save/reload behavior remain unverified.
+Phoenix still ships `StorageCrate` and `StorageCrateWindow`, but direct construction of `StorageCrate` is not sufficient for a mod block. The built-in constructor tags the entity as `eSegmentEntity.StorageCrate`, while a mod terrain block is loaded as `eSegmentEntity.Mod`; the prior save-load error is consistent with that mismatch. The built-in grouping code also hardcodes cube `526` and looks up `eSegmentEntity.StorageCrate`, so it cannot discover dynamically assigned mod cubes. The adapter uses a `ModStorageCrate` subclass that retains the built-in inventory and persistence while identifying as `Mod` and grouping adjacent mod crates by their assigned cube type. The user has confirmed that adjacent mod crates show shared inventory while using the modern Toolkit UI. The recipe sets `CraftTime` to 2, and the plugin registers Phoenix's exact built-in `StorageCrateWindow` so it passes the Machine Toolkit allowlist. Earlier interconnection failures and logs describe prior builds; the current confirmation is user-reported runtime evidence, not a fresh log trace. Sorting is not implemented. Automation isolation and save/reload behavior remain unverified.
 
 Phoenix's build also contains a mod manager and a plugin API. Its exact compatibility contract is less certain: the installed API PDF is for FortressCraft Evolved (Patch 23), not Phoenix, and the developer described Phoenix modding as groundwork for future support. Treat the PDF as a useful starting reference, not a Phoenix guarantee; verify against this installed build in a disposable single-player world.
 
 ## Prototype status
 
-A mod project is in [`../mods/storage-crates`](../mods/storage-crates). It defines the author-prefixed `MaddoScientisto.StorageCrate` terrain and value keys, sets `ObjectName` and `IconName` to `StorageCrate`, and declares a five-`WoodenPlanks` recipe gated by `Base Building`. The user manually confirmed that the data-only version loads, crafts, and places, but the crate was not interactable. The pre-fix `Player-prev.log` confirms the mod was added and records a failure to create a `Mod` entity while loading a saved segment. It does not show a plugin-load exception or plugin security-confirmation error. The pre-fix `Player.log` also reported that the source subfolder `plugin` had no mod configuration file; that folder was inside the deployed mod through the workspace symlink. Plugin sources have been moved to the sibling [`../mods/storage-crates-plugin`](../mods/storage-crates-plugin) project, leaving only the version package in the scanned mod directory. The adapter verifies the terrain key before registering, emits registration/entity diagnostics, and returns a `ModStorageCrate` tagged as the generic mod entity type. Its group search uses the mod's runtime cube ID rather than legacy cube `526`. The user confirmed that the crate UI opens and that adjacent crates now display their shared inventory. The latest code preserves group state through network updates, scans mod entities before opening the window, and emits pending/resolved scan diagnostics. Automation isolation and save/reload remain unverified.
+A mod project is in [`../mods/storage-crates`](../mods/storage-crates). It defines the author-prefixed `MaddoScientisto.StorageCrate` terrain and value keys, sets `ObjectName` and `IconName` to `StorageCrate`, and declares a five-`WoodenPlanks` recipe gated by `Base Building` with `CraftTime=2`. At the normal craft-work rate this is a two-second recipe; Phoenix scales effective duration by the selected plant's `CraftWorkRate`. The user manually confirmed that the data-only version loads, crafts, and places, but the crate was not interactable. The pre-fix `Player-prev.log` confirms the mod was added and records a failure to create a `Mod` entity while loading a saved segment. It does not show a plugin-load exception or plugin security-confirmation error. The pre-fix `Player.log` also reported that the source subfolder `plugin` had no mod configuration file; that folder was inside the deployed mod through the workspace symlink. Plugin sources have been moved to the sibling [`../mods/storage-crates-plugin`](../mods/storage-crates-plugin) project, leaving only the version package in the scanned mod directory. The adapter verifies the terrain key before registering, emits registration/entity diagnostics, and returns a `ModStorageCrate` tagged as the generic mod entity type. its group search uses the mod's runtime cube ID rather than legacy cube `526`. The user confirmed that the modern crate UI opens and adjacent crates interconnect with it. The final confirmation is user-reported; logs cited below are from earlier failure states. Automation isolation and save/reload remain unverified.
 
 An on-disk comparison with the official Workshop example **Brain Maker** (item `3853119022`) confirms that our mod uses the same core `ModConfiguration` fields and `Xml\ManufacturerRecipes.xml` / `ArrayOfCraftData` recipe layout. The example uses `<ChangeNode>`; the crate mod now matches that Phoenix-specific spelling instead of the legacy guide's `<ChangeNote>`. Brain Maker has no `TerrainData.xml`, so it does not validate the crate block schema, texture fields, or entity binding. Its Workshop item is also flattened at the item root; the local crate project remains in the versioned folder layout described by the legacy mod guide.
 
 ## What was inspected
 
-- Phoenix: Steam AppID `1038080`; installed build reported as `0.57a - Convey Or Die!`; Unity Mono `6000.2.7f2`.
+- Phoenix: Steam AppID `1038080`; the current `Player.log` reports `1.00 - Early Access`; Unity Mono `6000.2.7f2`.
 - The folder supplied as “original FortressCraft” is **FortressCraft Evolved**, Steam AppID `254200`, not FortressCraft Classic.
-- REA inspected managed metadata and selected members from both games' `Assembly-CSharp.dll` files without loading or executing them. Phoenix assembly SHA-256: `d88e33bc388ee6cf9a7731e5773e6cadee6f74c7a390f8073c7bdc6c956bafd9`; Evolved: `fa07f3883968d023edaec36b48d3487a5080826b3d7d86345bd5518799dfa42c`.
+- Earlier REA reconnaissance inspected both games' managed assemblies without loading or executing them. The Phoenix snapshot then had SHA-256 `d88e33bc388ee6cf9a7731e5773e6cadee6f74c7a390f8073c7bdc6c956bafd9`; Evolved had `fa07f3883968d023edaec36b48d3487a5080826b3d7d86345bd5518799dfa42c`. Earlier UI method evidence used Phoenix assembly SHA-256 `4c07e8b59d60a1cf6b78959a764b2acf0e9ce48fba5d09e3fc054f1c44c2038a`, MVID `bfd95e6b-6a2c-4b77-bc99-99f91b07b40f`. The current lifecycle inspection used the installed assembly SHA-256 `4f8528c0e9206a53d3e72ca6d113ff6a8fad5553f79aba7ccaa52f9e52e3e1a6`, MVID `6ed5297f-bdf9-4732-8786-8ae34835a109`.
 - The agent did not launch the game or change installed game files, saves, or user data. The user manually confirmed that the latest crate UI opens.
 
 ## The original crate's behavior
@@ -46,38 +46,65 @@ The default Phoenix data does not appear to expose the simple crate:
 - `SteamLibrary\steamapps\common\FortressCraft  Phoenix\Default\Data\ManufacturerRecipes.xml` has the mass-storage recipe, but no simple `StorageCrate` craft entry.
 - Phoenix still has `WoodenPlanks` and `Base Building`, so the old recipe's ingredients and research are available as possible inputs; the exact recipe category/progression should still be checked in game.
 
-The installed assembly contains the classes and enum values; the user has confirmed that the mod's retained crate UI opens and that adjacent crates display shared inventory. Automation isolation, save/reload behavior, and a replacement UI are not verified.
+The installed assembly contains the classes and enum values. The user has confirmed that the new crate UI opens and that adjacent crates share inventory. Automation isolation and save/reload behavior are not verified.
 
-## Hopper-style crate UI: findings and implementation requirements
+## Modern Logistics Hopper UI: findings and crate implications
 
-The current UI is a deliberate registration, not a UI accidentally supplied by the mod package. In `GenericMachineManager.FillWindows`, Phoenix maps built-in `StorageCrate` entities to `StorageCrateWindow` and built-in `StorageHopper` entities to `StorageHopperWindowNew`. `GenericMachinePanelScript` invokes the selected window's `SpawnWindow`. The plugin registers `ModStorageCrateWindow` for the mod key; this class currently checks/rebuilds the crate group and delegates drawing to Phoenix's retained `StorageCrateWindow`. The user has confirmed that this UI opens and that the grouped inventory works.
+The high-resolution, blue-background presentation described by the user is the game's **Machine Toolkit UI Toolkit overlay**, not merely the normal-size NGUI `AddIcon` slot controls. The installed `StorageHopperWindowNew.SpawnWindow` selects the `"LogisticsHopper"` title for hopper value `2`; `GenericMachinePanelScript` then attempts to present eligible machine windows through the Toolkit.
 
-### What the two windows actually model
+### Identified rendering path
 
-- **Crates are physical slots, not a compact item list.** `StorageCrate.STORAGE_CRATE_SIZE` is `2`, and its constructor creates `mItems` with two entries. A group therefore has two real slots per crate. The retained window displays the center crate and each connected crate, using control names of the form `crate{groupIndex}item{slotIndex}`. Keeping empty slots visible is important: each slot belongs to a specific crate and is a valid destination for a manual drag/drop.
-- **The retained crate window already implements crate-specific transfers.** `GetDragItem`, `RemoveItem`, and `HandleItemDrag` read/write the appropriate crate's `mItems`; drag/drop supports moving and merging stacks. Its `ButtonClicked` returns `false`, so it does not implement the hopper's click-to-take behavior. Client edits use the `StorageCrateWindow` / `SetSlot` interface command; the built-in handler targets a `StorageCrate`, updates its slot, and marks the crate dirty. `ModStorageCrate` is a `StorageCrate` subclass, so this preserves the correct crate storage and network path.
-- **The hopper window presents a different data model.** `StorageHopperWindowNew` reads the hopper's `maItemInventory`, counts non-null entries with `CountUnique`, and maps visible item positions back through `GetNthItemSlot`. Its panel shows item icons and stack counts in a five-column arrangement, plus capacity/status information. The hopper's `TotalCapacity` and `UsedCapacity` describe hopper storage; they are not valid crate capacity fields.
-- **The hopper window also adds hopper-only actions.** Left-click and right-click take hopper items in different quantities; drag/drop stores items through hopper-specific methods. Its network handler validates that the target is a `StorageHopper`. It additionally handles permissions, vacuuming, capacity, and other hopper behavior. Registering `StorageHopperWindowNew` directly for the crate is therefore unsafe, and its `TakeItems`, `StoreItems`, and network handler cannot be reused for a crate.
-- **The visual controls are reusable.** Both windows use `BaseMachineWindow` and `GenericMachineManager`. The installed manager exposes layout operations such as `AddIcon`, `UpdateIcon`, `AddLabel`, `UpdateLabel`, `AddBigLabel`, `AddButton`, and `AddTabButton`; `BaseMachineWindow` exposes virtual spawn, update, redraw, click, hover, and drag/drop methods. A new Unity canvas or separate UI framework is not needed.
+1. `GenericMachinePanelScript.TryShow` selects and spawns the window registered for the entity, then calls `TryShowToolkitMachine`.
+2. `TryShowToolkitMachine` proceeds only when `MachineReadoutSource.Supports(currentWindow)` returns true. `Supports` compares `window.GetType()` against an exact built-in type allowlist; it is not an assignability check.
+3. That allowlist includes `StorageHopperWindowNew` and `StorageCrateWindow`, but not the mod's `ModStorageCrateWindow`. Thus the built-in Logistics Hopper is eligible for the new presentation, while the custom crate window is not.
+4. `MachineToolkitSurface` creates a Unity UI Toolkit `UIDocument` from the `MachineRuntime` `VisualTreeAsset`, `ResearchIconAtlas`, and `MainMenuInformationTheme`. The panel settings are cloned from `InventoryPanelSettings` and configured for `ScaleWithScreenSize` at a 1920x1080 reference resolution. `MachineToolkitView` binds the `machine-screen`, `machine-scroll`, and `machine-panel` elements and reads controls through `MachineReadoutSource`.
+5. Once that surface is active, `GenericMachinePanelScript.LateUpdate` sets the legacy NGUI panel and its background alpha to zero. This is the presentation layer that replaces the grainy, scaled NGUI panel with the themed Toolkit panel.
 
-### Recommended design
+### Using the modern UI
 
-1. Keep the existing mod UI registration and `EnsureWindowGroup()` check. Modernize `ModStorageCrateWindow` itself (or replace it with a crate-specific `StorageCrateWindow` subclass); do not register `StorageHopperWindowNew`.
-2. Render the group's center and connected crates in the same deterministic order as the working group scan. Keep two visible slots per crate and preserve the `crate{groupIndex}item{slotIndex}` names. This allows the inherited crate-specific drag, drop, hover, and slot parsing code to address the correct physical crate. Use `GenericMachineManager` icons/labels to adopt the hopper-style machine-panel presentation and show each occupied stack's count.
-3. If showing a summary, report occupied slots out of total slots (`2 × group size`) rather than using hopper `UsedCapacity` / `TotalCapacity`. The group UI must refresh its layout when group membership changes, and refresh icons, stack-count labels, and the summary after crate slot/network updates. `StorageCrateWindow.UpdateMachine` redraws on `mbNetworkUpdated` and refreshes icons when its item-dirty state is set; any added labels need corresponding refresh logic as well.
-4. Preserve crate networking and save behavior. Reuse the retained crate drag/drop and `StorageCrateWindow.SetSlot` route where possible; do not mutate `mItems` from a new client-only path without the existing dirty/network handling. If a click-to-take action is desired, implement and validate it as a crate-specific transfer rather than calling hopper transfer methods.
-5. Keep the crate non-automatable: do not add hopper permissions, vacuuming, crafting-into-storage, or storage-network endpoints. Start by changing presentation and keeping existing manual drag/drop semantics; click-based take amounts are a separate behavioral change.
-6. Manually verify the panel with one crate, a multi-crate group (including a segment boundary), empty and stacked slots, transfers in both directions, and a network/update refresh. Very large group layout/scroll behavior has not been established statically and must be checked before promising unlimited visible slots.
+The former plugin registration used `ModStorageCrateWindow`, a distinct class derived directly from `BaseMachineWindow`; its contained `StorageCrateWindow` was only a helper. `MachineReadoutSource.Supports` checks the current window's exact runtime type, so the helper did not qualify the wrapper and the Toolkit surface was not created.
 
-The current retained UI remains in place; no hopper-style redesign has been implemented. The user-confirmed group behavior validates the data model and neighbor enumeration needed for the redesign, but does not validate any new window layout or interaction.
+The plugin now registers the exact built-in `StorageCrateWindow` for the mod terrain key. Its `SpawnWindow` casts the target to `StorageCrate` and reads the center crate's `mConnectedCrates`; `ModStorageCrate` derives from `StorageCrate`, and its group scan fills that inherited list with adjacent mod crates. The built-in window therefore retains its own slot rendering and drag/drop/network handlers while passing the Toolkit's exact-type check. The custom `ModStorageCrateWindow` class remains in the plugin source but is no longer registered or used.
 
-**Evidence for this comparison:** The installed Phoenix `Assembly-CSharp.dll` has SHA-256 `d88e33bc388ee6cf9a7731e5773e6cadee6f74c7a390f8073c7bdc6c956bafd9`. `GenericMachineManager.FillWindows`, `GenericMachinePanelScript`, `StorageCrate.STORAGE_CRATE_SIZE`, `StorageCrateWindow` spawn/update/drag/network methods, `StorageHopperWindowNew` layout/transfer methods, `BaseMachineWindow`, and `ModRegistrationData.RegisterEntityUI` were inspected without executing game code. The REA MCP process exited before initialization during this latest inspection, so the detailed UI comparison is attributed to local ILSpy decompilation, not new REA evidence. Static inspection does not prove a custom window will render or behave correctly at runtime.
+The prior `Player.log` confirmed this built-in window was dispatched, then recorded `Error, crate had no centre? Panic! Panic!` from `StorageCrateWindow.SpawnWindow` twice. The mod added a provisional singleton center so the built-in window could open before the real group resolved; the user confirmed that the modern UI now opens.
+
+The earlier interconnection failure was traced to `Segment.UnityUpdate` dispatching only entities whose `mbNeedsUnityUpdate` flag is true; Phoenix's `StorageCrate` constructor sets `mbNeedsLowFrequencyUpdate`, but not that Unity flag. The adapter now enables `mbNeedsUnityUpdate` when a mod crate is created or needs a rebuild, runs its throttled mod-aware scan there, clears the flag after a complete scan, and retries incomplete scans. Changed crates set `mbNetworkUpdated` so the built-in window refreshes its slots. The user has since confirmed that adjacent crates show shared inventory with the Toolkit UI. This is manual runtime confirmation; no matching fresh log was provided, and older logs predate the final fix.
+
+### Crate behavior that must be preserved
+
+- Each simple crate has two physical `mItems` slots. A group must continue displaying the center crate and connected crates in deterministic order, with empty slots retained as valid drag/drop destinations.
+- The registered built-in window reads slots from the center crate and its `mConnectedCrates`, and its own drag/drop handlers mutate the inherited `mItems` arrays and use the `StorageCrateWindow.SetSlot` interface command. Before a group scan resolves, the mod supplies a provisional single-crate center; verify the UI opens immediately and later updates to the full group after placement and loading.
+- The hopper-specific `TakeItems`, `StoreItems`, permissions, vacuuming, and mass-storage network actions are not applicable to simple crates and have not been added.
+- `CraftData.CraftTime` remains `2`, the baseline duration at a craft-work rate of `1`.
+
+### Sort-button feasibility
+
+**Conclusion:** Sorting crate contents is technically possible, but the installed native mod UI registration has no supported way to add a crate-specific Toolkit button and action. No sort button or sorting behavior has been implemented.
+
+The existing `InventoryPanelSortButton` is not reusable as-is. Its `OnPress` reads `WorldScript.mLocalPlayer.mInventory` and calls `PlayerInventory.SortByType`, `SortByQuantity`, or `SortByName`. Those methods consolidate and rearrange the player's `maItemInventory` grid; they do not operate on a crate's `mItems` array or a connected crate group.
+
+The modern UI path imposes an additional constraint:
+
+- `MachineReadoutSource.Supports` admits `StorageCrateWindow` by exact runtime type. A custom window or subclass would fail that check and lose the current Toolkit presentation.
+- `MachineReadoutSource` discovers controls by scanning the existing `GenericMachineManager.mWindowContents` objects for `GenericMachineEntryScript` entries. `MachineToolkitView` can render discovered controls as Toolkit buttons, but its button callback dispatches the control ID to the bound machine window.
+- `GenericMachineManager.AddButton` is public, but creating a button alone does not provide a sort action. Toolkit dispatch ends at `StorageCrateWindow.ButtonClicked`, which returns `false`; the crate window currently creates no generic button controls.
+- `RegisterEntityUI(string, BaseMachineWindow)` registers a window instance, not custom Toolkit controls or button callbacks. Replacing the registered window with a custom class would also fail the exact-type Toolkit check.
+
+Therefore a modern sort button would need plugin-side UI injection into the existing Toolkit presentation, or a runtime patch/hook that preserves the exact built-in `StorageCrateWindow` type and handles a new action ID. Both are internal, version-sensitive workarounds rather than documented native mod extension points. Adding a normal legacy `AddButton` control is insufficient by itself. Neither workaround has been prototyped or runtime-tested.
+
+If implemented, sort the **whole connected group** as one inventory: snapshot the `ItemBase` references from each crate's two slots in deterministic center/group order, sort occupied entries, place empty slots last, and write every resulting slot back without consolidating or modifying stacks. Phoenix exposes `StorageCrateWindow.SetSlotAndSendNetworkUpdate(Player, StorageCrate, int, ItemBase)`, which marks crate/UI state dirty and sends the slot interface command from a client. A plugin action should avoid sorting during an active drag and must validate the complete group before writing; network synchronization, item counts, UI refresh, and save/reload still require manual verification. The desired sort criterion (type, quantity, or alphabetical) remains a product choice; the stock player-inventory sort modes are references for behavior, not safe crate APIs.
+
+### Evidence and remaining work
+
+Earlier REA UI evidence IDs refer to assembly SHA-256 `4c07e8b59d60a1cf6b78959a764b2acf0e9ce48fba5d09e3fc054f1c44c2038a`; they identify the Toolkit allowlist and window rendering path. Current lifecycle evidence is REA ID `ev_4e5856899cb77ba1b1a0cf43b23a62f3ac5cd606f1feb6b2162136f392d38d8c` for Phoenix assembly SHA-256 `4f8528c0e9206a53d3e72ca6d113ff6a8fad5553f79aba7ccaa52f9e52e3e1a6`, MVID `6ed5297f-bdf9-4732-8786-8ae34835a109`; it confirms entity update dispatch is separate from the low-frequency scheduler. The sort-button inspection used REA managed-member evidence `ev_05c52fbe8b8f96b3aa8876a6af4825e7532fc05994869af32a9a9e869ddee383` (`MachineReadoutSource`, `StorageCrateWindow`, `InventoryPanelSortButton`, and registration types), `ev_119191110e575b06076b72d8228cf951afa4f18b5fd4a0130a503c9f1ae1f9f5` (`MachineToolkitView`), and `ev_6190e2baf104b1e1c6c0aa28e48f97f18113fd594e9990242cc3176be470e842` (`GenericMachineManager`, `GenericMachinePanelScript`, and `BaseMachineWindow`), all against the current assembly hash/MVID above. The user confirms that the current UI and adjacent-crate inventory work; no fresh log accompanies that confirmation. The Toolkit theme/color contents were not extracted; the blue presentation is user-observed. The assistant did not launch or control the game. Automation isolation, save/reload, and any sort-button workaround remain unverified.
 
 ## Phoenix terrain parser contract from REA
 
-REA inspected the installed `Assembly-CSharp.dll` (SHA-256
-`d88e33bc388ee6cf9a7731e5773e6cadee6f74c7a390f8073c7bdc6c956bafd9`,
-MVID `4ba6f739-0e36-4aa2-b3a7-76dd1a351d9b`) without loading or executing it.
+Earlier REA parser inspection used an `Assembly-CSharp.dll` snapshot with SHA-256
+`d88e33bc388ee6cf9a7731e5773e6cadee6f74c7a390f8073c7bdc6c956bafd9`
+and MVID `4ba6f739-0e36-4aa2-b3a7-76dd1a351d9b`. The current installed assembly
+has a different identity, recorded above; the parser contract has not been
+revalidated against that snapshot in this UI investigation.
 The method and type evidence establishes:
 
 - `TerrainData.LoadEntries` calls `XMLParser.ReadXML(string, Type)` for the
@@ -141,11 +168,11 @@ public callback fields `Segment`, `X`, `Y`, `Z`, `Cube`, `Flags`, `Value`, and
 reuses the built-in crate's inventory and serialization, and recomputes
 connected groups using the dynamic cube ID and mod entity lookup. It also
 rebuilds group membership after network updates and deletion. The user has
-confirmed that the mod loads and its crate UI opens; adjacent crates do not
-currently merge. The project targets .NET Standard 2.1 and builds against the
+confirmed that the mod loads, its crate UI opens, and adjacent crates share
+inventory. The project targets .NET Standard 2.1 and builds against the
 installed Phoenix managed assemblies.
 
-### Current adjacent-crate merge failure
+### Adjacent-crate grouping diagnosis and current status
 
 The original neighbor-scan failure was traced to
 `ModStorageCrate.GetConnectedCrates()`. It called
@@ -194,16 +221,17 @@ crate window then called `EnsureWindowCenter()`, which could turn an unresolved
 crate into a singleton center; `StorageCrateWindow.DrawWindow` only adds slots
 from the center's `mConnectedCrates`.
 
-The latest fix removes that unconditional group reset, queues the mod-aware
-rescan after network reads, and performs a complete mod-aware scan before
-opening the inventory. It no longer promotes an unresolved crate to a
-singleton: if a neighbor segment or matching crate entity is unavailable, the
-window is deferred and the unresolved reason is logged once per distinct
-reason for that crate. A changed complete group logs its center and crate
-count. This build compiled against the installed Phoenix managed assemblies
-with zero warnings and errors, and the user subsequently confirmed that the
-adjacent-crate inventory now works. No fresh log was provided to correlate that
-manual result with the diagnostic messages.
+The user previously confirmed a build using this mod-aware scan and group-state
+synchronization: adjacent crates displayed shared inventory. Switching to the
+built-in window made the modern Toolkit UI work, but initially exposed a missed
+`mbNeedsUnityUpdate` gate. The current code enables that flag for mod crates
+while their group is unresolved or dirty, runs the throttled, bounded neighbor
+scan from `UnityUpdate`, and clears the flag after a complete scan. Incomplete
+scans retry; changed crates are marked for the built-in window to refresh. A
+completed multi-crate scan logs its group size. The user has now manually
+confirmed that adjacent crates interconnect with the current Toolkit UI. This
+is user-reported runtime evidence; older logs predate the final fix. Save/reload
+and automation isolation remain unverified.
 
 ## Phoenix mod support and installation route
 
@@ -237,7 +265,7 @@ The Phoenix binary provides stronger evidence that a native manager exists in th
 ## Recommended implementation
 
 1. **Keep the data entry and recipe.** They already provide the craftable, placeable block. Keep author-prefixed keys and do not include Evolved's cube/value/texture numbers.
-2. **Use the adapter already in the project.** `mods/storage-crates-plugin/StorageCratesPlugin.cs` registers the mod terrain key with `RegisterEntityHandler`, checks that the terrain key resolves, creates `ModStorageCrate` with the supplied callback parameters, and registers `ModStorageCrateWindow` for that key. The window opens only after a complete mod-aware group scan; it defers when neighbor data is unresolved rather than initializing a false singleton. `ModStorageCrate` preserves the generic `Mod` entity type and handles adjacency using the assigned mod cube ID; the built-in class's `526`/`StorageCrate` group lookup cannot be used directly for a mod block. Its scan follows Phoenix's `AttemptGetSegment`/`GetSegment` lookup order, preserves received group state, and logs pending/resolved scans. Its `.NET Standard 2.1` project builds against the Phoenix Managed directory supplied through `FortressCraftPhoenixManagedDir`.
+2. **Use the adapter already in the project.** `mods/storage-crates-plugin/StorageCratesPlugin.cs` registers the mod terrain key with `RegisterEntityHandler`, checks that the terrain key resolves, creates `ModStorageCrate` with the supplied callback parameters, and registers Phoenix's built-in `StorageCrateWindow` for that key. `ModStorageCrate` preserves the generic `Mod` entity type and handles adjacency using the assigned mod cube ID; the built-in class's `526`/`StorageCrate` group lookup cannot be used directly for a mod block. Its scan follows Phoenix's `AttemptGetSegment`/`GetSegment` lookup order, retries incomplete neighbor lookups on entity updates, and logs pending/resolved scans. Its `.NET Standard 2.1` project builds against the Phoenix Managed directory supplied through `FortressCraftPhoenixManagedDir`.
 3. **Validate in a disposable single-player world.** If Phoenix asks to security-confirm the plugin, review and approve the local plugin before enabling it. Check that the crate opens and supports manual item transfer, neighboring crates group correctly, automation cannot transfer items, and contents survive save/reload.
 4. **Add variants only after the base crate works.** Use unique stable keys and recipes, and test with the same mod version on all participants before multiplayer use.
 
@@ -251,7 +279,7 @@ The Phoenix binary provides stronger evidence that a native manager exists in th
 
 ## Unknowns to resolve in the first prototype
 
-- Will the crate-specific hopper-style panel layout and its extra count/status labels render and refresh correctly at runtime?
+- Do the confirmed adjacent groups and slot updates persist across save/reload and across segment boundaries?
 - How should the redesigned panel handle very large crate groups if all physical slots do not fit?
 - Do automation isolation and save/reload behavior work as intended?
 - Are Phoenix's old crate model, textures, and icon still present and correctly referenced?
@@ -259,10 +287,10 @@ The Phoenix binary provides stronger evidence that a native manager exists in th
 
 ## Sources and evidence quality
 
-**Primary, installed artifacts:** Phoenix and Evolved `Assembly-CSharp.dll`; both games' `Default\Data\TerrainData.xml` and `ManufacturerRecipes.xml`; the shipped Evolved Patch 23 API PDF. REA previously inspected parser and mod API metadata/CIL without executing code. The detailed UI and grouping comparisons use local ILSpy decompilation; the REA MCP process again exited before initialization during the latest UI inspection. The user confirmed the current crate UI opens and that adjacent crates display shared inventory. The populated `Player-prev.log` predates the latest build, and the current `Player.log` was empty during the earlier diagnosis; no fresh log verifies the latest successful test. A hopper-style crate UI has not been implemented or runtime-tested. Automation isolation and save/reload remain unverified.
+**Primary, installed artifacts:** Phoenix and Evolved `Assembly-CSharp.dll`; both games' `Default\Data\TerrainData.xml` and `ManufacturerRecipes.xml`; the shipped Evolved Patch 23 API PDF. REA inspected the current Phoenix managed assembly without loading or executing it; the current UI evidence IDs and assembly identity are listed above. The exact runtime type allowlist, Toolkit overlay setup, scale configuration, and NGUI suppression were also checked against the installed assembly. An earlier `Player.log` recorded built-in-window dispatch followed by `StorageCrateWindow.SpawnWindow` warnings because `GetCenter()` returned null; that predates the provisional-center fix. The user later confirmed that the modern Toolkit UI opens and adjacent crates share inventory. This is runtime confirmation reported by the user; no matching fresh log was provided. The Toolkit theme/color contents were not extracted, so the blue background is user-observed and the 1920x1080 scaling configuration is static evidence. The assistant did not launch or control the game. Automation isolation and save/reload remain unverified.
 
 **Primary, public:** [Phoenix Steam store page](https://store.steampowered.com/app/1038080/FortressCraft_Phoenix/) lists Steam Workshop. Developer posts: [“What's the difference between Phoenix and Evolved?”](https://steamcommunity.com/app/1038080/discussions/0/604152368068619836/) and [“Why should I buy Phoenix when I have Evolved?”](https://steamcommunity.com/app/1038080/discussions/0/604152368068619858/), both posted April 2, 2025. These describe development intent, not the current mod API contract.
 
 **Historical/community reference:** The Evolved PDF points to [FCE_Mod_Tutorial](https://github.com/steveman0/FCE_Mod_Tutorial), a public FortressCraft: Evolved tutorial/template. It is not a Phoenix-validated starter project.
 
-**Searches and gaps:** Checked the local modding knowledge base, searched web queries for Phoenix modding/loaders and GitHub repositories, and searched Steam discussions for “modding.” The GitHub repository search for [`"FortressCraft: Phoenix" mod`](https://github.com/search?q=%22FortressCraft%3A+Phoenix%22+mod&type=repositories) returned no repositories. Google search pages were JavaScript-only in this fetch, so Steam and GitHub pages were used directly. No screenshot was captured for the hopper-style UI comparison.
+**Searches and gaps:** Checked the local modding knowledge base, searched web queries for Phoenix modding/loaders and GitHub repositories, and searched Steam discussions for “modding.” The GitHub repository search for [`"FortressCraft: Phoenix" mod`](https://github.com/search?q=%22FortressCraft%3A+Phoenix%22+mod&type=repositories) returned no repositories. Google search pages were JavaScript-only in this fetch, so Steam and GitHub pages were used directly. No screenshot or Toolkit theme asset was inspected for this UI investigation.

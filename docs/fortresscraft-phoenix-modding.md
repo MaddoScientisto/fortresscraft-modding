@@ -3,10 +3,12 @@
 ## Scope and compatibility
 
 FortressCraft: Phoenix is Steam AppID `1038080`, built on Unity Mono. The
-inspected build is `0.57a - Convey Or Die!` (`6000.2.7f2`). Its managed game
-assembly is at
+current `Player.log` reports `1.00 - Early Access` on Unity `6000.2.7f2`. The
+currently installed managed game assembly is at
 `SteamLibrary\steamapps\common\FortressCraft  Phoenix\FortressCraftPhoenix_Data\Managed\Assembly-CSharp.dll`
-(SHA-256 `d88e33bc388ee6cf9a7731e5773e6cadee6f74c7a390f8073c7bdc6c956bafd9`).
+(SHA-256 `4f8528c0e9206a53d3e72ca6d113ff6a8fad5553f79aba7ccaa52f9e52e3e1a6`,
+MVID `6ed5297f-bdf9-4732-8786-8ae34835a109`; REA Evidence
+`ev_4e5856899cb77ba1b1a0cf43b23a62f3ac5cd606f1feb6b2162136f392d38d8c`).
 
 The supplied `SteamLibrary\steamapps\common\FortressCraft` installation is
 FortressCraft Evolved (AppID `254200`), not FortressCraft Classic. Evolved and
@@ -28,14 +30,17 @@ targets, or unverified XML assumptions into Phoenix.
 Phoenix's `ModManager.GetModPath` resolves the local Mods root from
 `LocalApplicationData` and the game's company/product names. This is separate
 from the LocalLow user-data folder and the Steam Workshop content root. Keep
-installed game data read-only; place mod files under the Mods root.
+the game installation and user data read-only. Keep mod source and build
+outputs in the workspace; expose the package through the native Mods root using
+the supported deployment mechanism.
 
 The Evolved guide documents a local package layout of
 `<ModsRoot>\<ModId>\<Version>\mod.config` with XML under `Xml\` and an optional
 plugin DLL beside the manifest. Phoenix has a native local Mods root and XML
-loaders, but the complete version-folder discovery contract has not been
-independently confirmed. Workshop content is installed separately and should
-not be used to infer the local layout.
+loaders. A local version-folder package has loaded successfully in the current
+installation, confirming that layout for this tested setup but not every
+discovery or override rule. Workshop content is installed separately and
+should not be used to infer the local layout.
 
 ## Native mod API
 
@@ -54,10 +59,71 @@ and `ModRegistrationData` expose entity-handler and entity-UI registration
 surfaces. Prefer native XML data when it can use existing game behavior; use a
 plugin only when the required behavior needs code.
 
-The exact supported .NET target and all Phoenix plugin signatures have not
-been verified. No BepInEx or MelonLoader installation was found in the
-inspected game folder; an external loader is not required by the native
-mechanism described above.
+The game's officially supported .NET target is undocumented. A plugin project
+in this workspace targets .NET Standard 2.1, builds against the current
+Phoenix managed assemblies, and has loaded in the user's test; treat that as a
+working combination for this build, not a universal compatibility guarantee.
+No BepInEx or MelonLoader installation was found in the inspected game folder;
+an external loader is not required by the native mechanism described above.
+
+## Machine windows and the modern Toolkit UI
+
+The current build has both the legacy NGUI machine-window system and a modern
+Unity UI Toolkit overlay called the **Machine Toolkit**. The Toolkit is not
+simply a scaled version of an NGUI panel: `MachineToolkitSurface` creates a
+`UIDocument` from the game's `MachineRuntime` visual tree, `ResearchIconAtlas`,
+and `MainMenuInformationTheme`. Its panel settings are cloned from
+`InventoryPanelSettings` and use `ScaleWithScreenSize` with a 1920x1080
+reference resolution. When the Toolkit is active, `GenericMachinePanelScript`
+hides the legacy NGUI panel. The blue-background appearance is user-observed;
+the theme assets were not extracted.
+
+Toolkit eligibility is decided by `MachineReadoutSource.Supports`, which
+compares the window's exact runtime type against a built-in allowlist. The
+current list includes `StorageHopperWindowNew` and `StorageCrateWindow`, but
+not arbitrary mod-defined windows or subclasses. Recheck the allowlist against
+the installed assembly when supporting another game build; inheritance from
+an allowed class is not sufficient in this version.
+
+`MachineReadoutSource` builds its controls from existing
+`GenericMachineManager.mWindowContents` entries. `MachineToolkitView` presents
+those controls and dispatches button IDs back to the bound `BaseMachineWindow`
+callbacks. The native `RegisterEntityUI(string, BaseMachineWindow)` API
+registers a window instance; it does not register custom Toolkit elements or
+actions. `GenericMachineManager.AddButton` can create a legacy control, but it
+does not supply a new action handler: the Toolkit still dispatches to the
+window's button callback. Thus, a window being eligible for the modern
+presentation does not imply that a plugin can extend its Toolkit controls
+through a supported API. A custom control or callback would require a
+plugin-side UI injection or runtime patch, which is version-sensitive and not
+covered by the native registration contract.
+
+For a mod that can reuse an eligible built-in window, registering that exact
+window type preserves the built-in Toolkit path. Use this only when its entity
+and data behavior are compatible; otherwise, document the UI extension as an
+unsupported workaround and manually verify it. For a current-build example and
+evidence, see [Storage Crates analysis](./storage_crates.md).
+
+## Entity handlers and update scheduling
+
+For code-backed entities, `hasEntity` and `ObjectName` in terrain XML do not
+bind a mod key to a game entity class. `ModManager.AddNewCubeType` records a
+mod cube key and its entity flag; `ModManager.HandleEntityRegistrations`
+applies plugin handler registrations to runtime-only terrain/value fields.
+`ModManager.CreateSegmentEntity` then calls the registered
+`FortressCraftMod.CreateSegmentEntity` callback. Phoenix assigns mod terrain
+the generic `Mod` entity type and allocates its numeric IDs dynamically.
+Inspect built-in entity code before reusing it: hard-coded standard entity
+types or numeric cube IDs may not recognize mod-assigned IDs.
+
+The current build also gates `Segment.UnityUpdate` on the entity's
+`mbNeedsUnityUpdate` flag. `mbNeedsLowFrequencyUpdate` is a separate scheduling
+flag and does not request `UnityUpdate` dispatch. A plugin that relies on
+`UnityUpdate` must request that dispatch while work is pending and clear the
+flag when it has completed; retry unresolved world/entity lookups rather than
+marking an incomplete operation complete. This behavior is static evidence
+from the current assembly (REA `ev_4e5856899cb77ba1b1a0cf43b23a62f3ac5cd606f1feb6b2162136f392d38d8c`),
+not proof of a particular mod's runtime result.
 
 ## XML data formats
 
@@ -241,14 +307,19 @@ for optional ore fields remain unverified.
 
 ### Evidence and limits
 
-These formats were recovered by static inspection of the installed
-`Assembly-CSharp.dll` (SHA-256 recorded above; MVID
+These formats were recovered by static inspection of an earlier Phoenix
+`Assembly-CSharp.dll` snapshot (SHA-256
+`d88e33bc388ee6cf9a7731e5773e6cadee6f74c7a390f8073c7bdc6c956bafd9`; MVID
 `4ba6f739-0e36-4aa2-b3a7-76dd1a351d9b`) and comparison with
 `Default\Data\TerrainData.xml`, `RecipeSets.xml`, and the shipped recipe XML.
 Relevant code includes `XMLParser.ReadXML`, `ModManager.LoadModXmlOres`,
 `TerrainData.LoadEntries`, and `CraftData.LoadEntries`. Static type metadata
 proves accepted field names and loader paths, not that every entry or
-optional field works at runtime. No game launch or manual test was performed.
+optional field works at runtime. The parser contract was not revalidated
+against the current assembly recorded above. The user has manually confirmed
+that one local mod's terrain and recipe XML load, craft, and place a block; that
+does not validate every field or optional parser path. See the
+[Storage Crates analysis](./storage_crates.md) for the tested example.
 
 ## Textures
 
@@ -260,12 +331,12 @@ not copy Evolved indices.
 
 ## Verification and limits
 
-The findings above are from static inspection of the installed assembly and
-data files. No game launch or runtime mod test was performed. Static presence
-of a loader or registration method does not prove that a particular package,
-plugin, or data entry works in game. Test changes in a disposable single-player
-world, check the game's log on failure, and verify multiplayer requirements
-before sharing a mod.
+These findings combine static inspection of installed assemblies/data with a
+limited user-run test of one local mod. The assistant did not launch or control
+the game. Static presence of a loader or registration method does not prove
+that every package, plugin, UI path, or data entry works at runtime. Test
+changes in a disposable single-player world, check the game's log on failure,
+and verify multiplayer requirements before sharing a mod.
 
 Public references:
 
