@@ -12,7 +12,8 @@
 *.trx
 *.nupkg
 
-# Keep packaged mod DLLs under mods/; they are deployable content.
+# Locally built mod plugin assemblies remain in the workspace for deployment.
+mods/**/plugin_*.dll
 
 # IDE state
 .vs/
