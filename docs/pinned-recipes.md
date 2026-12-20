@@ -6,11 +6,14 @@ A buildable visual-only chapter-list prototype and versioned mod package exist
 in [`../mods/pinned-recipes`](../mods/pinned-recipes) and its sibling
 [`../mods/pinned-recipes-plugin`](../mods/pinned-recipes-plugin). The user
 confirmed the HUD panel and inventory display work in-game. The last checked
-`Player.log` showed pin actions and normal shutdown without a
-`NullReferenceException` or `ManufacturingPlantView.Caption` error. Pins remain
-in memory only. This build adds recipe pin counts and Toolkit Handbook actions;
-those additions still need the user's manual test. The assistant has not
-launched or controlled the game. The package is exposed through the existing
+`Player.log` recorded Handbook controls attached to two recipes and a
+successful Pin callback, with no mod exception or `NullReferenceException`.
+It also contains unrelated XR and segment-state diagnostics, plus repeated
+`[Pinned Recipes] Waiting for visible chapter mission rows` messages during
+shutdown. Pins remain in memory only. The user confirmed the controls appear
+beside their matching sections on a multi-recipe page. Unpin/decrement and
+pages without recipes have not been verified. The assistant has not launched
+or controlled the game. The package is exposed through the existing
 `MaddoScientisto.PinnedRecipes` directory symlink; its files remain in the
 workspace. The current plugin build succeeds with zero warnings and errors.
 
@@ -104,9 +107,10 @@ informational only: it does not add a mission, alter chapter progress, or
 persist pins. The earlier static Logistics Hopper preview is no longer
 hard-coded.
 
-The user has verified panel placement, inventory display, and the previous
-crafting button build. The new count behavior and Handbook controls require
-manual verification.
+The user has verified panel placement, inventory display, the previous
+crafting button build, and the new Handbook control placement on a
+multi-recipe page. The latest log records a successful Pin callback without a
+mod exception. Unpin/decrement and no-recipe-page behavior remain unverified.
 
 ### Plugin route and API boundary
 
@@ -153,7 +157,8 @@ manual verification.
   render. The page mapping was checked against the installed assembly with REA
   (`ev_0b63dcfc2d578f0cf10583b7a6ec6b22f1005a97ee7cd5ad3e62e72111fa9c61`,
   `ev_abb5917cf6bba3731b12e755826acd8689679c2287a9b933a61e903f508a0858`);
-  placement still needs manual verification.
+  the user confirmed placement on a multi-recipe page. Other recipe-page
+  layouts still need manual verification.
 - The chapter mission list is separate from the top HUD document.
   `MissionManager.EnsureMissionStatusSurface` creates `Mission Status
   (Toolkit)`, and `BindMissionStatusTree` finds `mission-stack` and binds a
@@ -280,12 +285,11 @@ rather than assuming a single injected button will cover every view.
   Add a separate NGUI adapter only for a crafter that demonstrably uses the
   legacy panel, and route it to the selected recipe key rather than an output
   item ID.
-- For the handbook, prototype the active Toolkit article first. Verify whether
-  `mSelectedRecipes` identifies the recipes represented by the rendered
-  article. If there is exactly one active recipe, add one button; if there are
-  multiple recipe sections, add one button per recipe section rather than an
-  ambiguous article-level toggle. Support the legacy handbook presentation
-  only if it is active in the target game mode.
+- For Toolkit Handbook material pages, use the selected topic key with
+  `MaterialRecipePages` and attach each action to its matching rendered recipe
+  section. Do not use `mSelectedRecipes`; it belongs to the research-entry
+  path. Add a separate legacy Handbook adapter only if that presentation is
+  active and needs support.
 - The current Managed folder has no `Harmony` assembly. Do not add BepInEx or
   MelonLoader. If direct injection cannot provide stable lifecycle hooks, the
   first spike must verify that a narrowly scoped managed patch library can be
@@ -365,11 +369,10 @@ must recover when the built-in document tree is rebound.
 1. Manually verify `Pin +1` stays visible and increments `x1` to `x2`; confirm
    the Unpin action decrements the count and removes the row at zero. Check the
    multiplied component totals and progress bar.
-2. Open a Toolkit Handbook material page with recipes. Verify each pair of
-   controls appears beside its matching recipe section (including an item with
-   multiple recipes), that Pin +1/Unpin changes the same HUD entries, and that
-   a page without recipes has no added controls. Confirm Handbook and Reminder
-   still work.
+2. Verify Handbook Unpin decrements the same recipe and removes it at zero;
+   check that a page without recipes has no added controls, and confirm
+   Handbook and Reminder still work. The user has confirmed placement on a
+   multi-recipe page, and the latest log records a successful Pin callback.
 3. Verify long recipe lists have no visible scrollbar, the two headings are
    absent, and the crafting controls remain correctly positioned after
    changing recipes and rebuilding the Toolkit.
@@ -385,11 +388,11 @@ must recover when the built-in document tree is rebound.
   across changes in mission count, UI scaling, and document rebuilds?
 - Can pinned recipes be represented as real chapter missions without
   interfering with existing mission or chapter progression?
-- The user has confirmed runtime loading, panel placement, and inventory
-  counts in earlier builds. The updated pin-count and Handbook actions still
-  need manual verification. Crafter screens that bypass the shared Toolkit,
-  legacy Handbook support, multiplayer behavior, and persistence are not
-  implemented or verified.
+- The user has confirmed runtime loading, panel placement, inventory counts,
+  and Handbook control placement on a multi-recipe page. The latest log records
+  a Pin callback without a mod exception. Unpin/decrement, no-recipe pages,
+  crafter screens that bypass the shared Toolkit, legacy Handbook support,
+  multiplayer behavior, and persistence are not verified or implemented.
 - Future behavior requested: automatically decrement a recipe's pin count
   when its crafted item is retrieved from a crafter. This is a note for later,
   not part of the current implementation.
@@ -408,11 +411,11 @@ updates the rendered rows. The retained evidence is
 `ev_aa3fd960f3c779d5cae45e7054bd173b1f42a6089b3f7c2bb1e8750f381820bc`; it
 matches the assembly identity recorded above. These findings identify a
 candidate visual insertion point but do not prove runtime layout or behavior.
-Older recipe-surface and handbook findings came from earlier assemblies; recheck those paths before implementing their controls.
-
-Correction: The older evidence IDs in the preceding sentence do not match the
-current assembly identity; only `ev_9d2a277f24c6120585b3ebf773d633c2af928dae54a371edef67cd70456bac52`
-does. Recheck recipe and handbook paths before implementing their controls.
+The Handbook page-order and renderer findings were separately rechecked
+against the same installed assembly (`ev_0b63dcfc2d578f0cf10583b7a6ec6b22f1005a97ee7cd5ad3e62e72111fa9c61`,
+`ev_abb5917cf6bba3731b12e755826acd8689679c2287a9b933a61e903f508a0858`).
+Both sources are static evidence; the user-tested placement and latest log
+provide runtime evidence only for the tested multi-recipe page.
 
 **Workspace references:** [FortressCraft: Phoenix Modding](./fortresscraft-phoenix-modding.md)
 and [Storage Crates](./storage_crates.md) document the native plugin route and
