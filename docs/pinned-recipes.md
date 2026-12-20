@@ -2,9 +2,19 @@
 
 ## Status
 
-Feasibility analysis and implementation specification. No package or plugin
-has been created, and this feature has not been tested in-game. The game was
-not launched or controlled.
+A buildable visual-only chapter-list prototype and versioned mod package now exist in
+[`../mods/pinned-recipes`](../mods/pinned-recipes) and its sibling
+[`../mods/pinned-recipes-plugin`](../mods/pinned-recipes-plugin). The plugin
+shows one Logistics Hopper recipe preview; it does not yet pin recipes. The user
+confirmed the first HUD-root version appeared, then reported that the
+full-width sibling attempt was at the top of the screen instead of below the
+chapter missions. This iteration positions a compact card from the visible
+mission-row bounds and awaits manual verification; the assistant has not
+launched or controlled the game. The latest user log confirmed the plugin
+registered but showed no card. The first recipe fix used the wrong API
+argument; the next build used the set's display name instead of its ID. Both
+lookups are corrected in the current build. The package is exposed through a directory symlink named
+`MaddoScientisto.PinnedRecipes`; its files remain in the workspace.
 
 ## Verdict
 
@@ -37,15 +47,47 @@ Whether pins persist across worlds or game restarts, whether suit inventory
 counts, and how many recipes may be pinned are product decisions to settle
 before implementation.
 
-## Evidence from the installed build
+## Assembly evidence and compatibility
 
-Checked 2026-12-19. The installed game is Unity Mono (`6000.2.7f2`). The
-current `Assembly-CSharp.dll` has SHA-256
-`3c6b5408b155355d2dfa8dc4633751cfbc52802f9bf508d9f266eeba3473e1d9` and MVID
-`533e0da8-4945-4e3f-ab3b-1446a6715603`. REA inspected this assembly statically;
-static inspection does not prove runtime behavior. This assembly identity
-differs from the one recorded in the [general Phoenix modding guide](./fortresscraft-phoenix-modding.md),
-so implementation work must keep rechecking the installed build.
+Rechecked 2026-12-20. The installed `Assembly-CSharp.dll` has SHA-256
+`37f5110c95673b526180557b2681f750f15976623d5b699c086dbc54f64ff9fa` and MVID
+`ea704dca-cc2c-479b-822a-9ab5e8868cb4`. REA inspected it statically; static
+inspection does not prove runtime behavior. The plugin base and HUD attachment
+details below were checked against this build. Recipe-surface and handbook
+findings were recorded against an earlier assembly and must be rechecked
+before those adapters are implemented. The current identity also differs from
+the one recorded in the [general Phoenix modding guide](./fortresscraft-phoenix-modding.md).
+
+### Chapter mission-list prototype
+
+The prototype in `PinnedRecipesPlugin.cs` uses Phoenix's native
+`FortressCraftMod` plugin route. It scans every 0.5 seconds for the separate
+`UIDocument` on the `Mission Status (Toolkit)` GameObject, finds its
+`mission-stack`, and measures the visible direct-child mission rows. It adds a
+namespaced, non-interactive card to the document root, positioning it just
+below and right-aligned to those rows, with a 380-unit width cap. This avoids
+using the full-screen parent as a layout sibling. The earlier full-width
+sibling attempt was reported misplaced by the user; the bounds-based
+positioning has not yet been verified in-game.
+
+The card previews recipe `hopperlog`: Logistics Hopper, with 2 Copper Bars and
+2 Tin Bars. It looks up that exact recipe key in recipe set ID `Manufacturer`
+(display name `Manufacturing Plant`). Static inspection showed
+`CraftData.GetRecipeByName` compares `CraftedName`, not the recipe key.
+`CraftData.LoadEntries` indexes the recipe collection by `RecipeSet.Id`, not
+its display name; the previous two builds therefore failed to resolve the
+preview recipe. The current build uses the set ID. Names, icon keys, and tints
+come from Phoenix's `CraftData` helpers; icons use `ResearchIconAtlas.Resolve`,
+the atlas path used by the handbook. An unavailable atlas logs a warning but
+does not hide the card's text. The panel remains informational only: it does
+not add a mission, alter chapter progress, or persist pins. The user must
+verify placement, icons, and rebind behavior in-game.
+
+The project builds against the current Phoenix managed assemblies and writes
+the plugin DLL into the versioned package. The set-ID correction build
+succeeded with zero warnings and errors, and the DLL is exposed through the
+existing local Mods directory symlink. The corrected recipe lookup, placement,
+and preview have not yet been tested in-game.
 
 ### Plugin route and API boundary
 
@@ -88,12 +130,23 @@ so implementation work must keep rechecking the installed build.
   than a general action callback. Add a dedicated pin control after render or
   capture the recipe at article construction; do not encode pinning as a
   fake handbook navigation link.
-- The HUD is not absent: `HudTopBarSurface` owns a `UIDocument`,
-  `PanelSettings`, and `HudTopBarView`. `HudTopBarView.SetGlobalVisible`
-  controls the built-in view, and `HudTopBarSurface.RebindIfNeeded` detects
-  document-tree rebinding. A mod-owned child or sibling can therefore reuse
-  the UI Toolkit layer, but there is no native HUD registration API. Injection
-  must account for visibility, pickability, and tree replacement.
+- The chapter mission list is separate from the top HUD document.
+  `MissionManager.EnsureMissionStatusSurface` creates `Mission Status
+  (Toolkit)`, and `BindMissionStatusTree` finds `mission-stack` and binds a
+  `MissionStatusView`. `ProjectMissionStatuses` updates the mission rows;
+  `MissionManager.LateUpdate` rebinds and projects them. The prototype inserts
+  its panel outside the managed row collection and positions it from visible
+  row bounds, so pinned recipes remain visual-only. The target, bounds, and
+  ordering are static evidence and need manual verification.
+
+### Future chapter-mission goal
+
+The user wants pinned recipes to become real chapter mission objectives in a
+future task, rather than only informational rows. The current build contains a
+mission queue and `MissionManager` add/enqueue paths, but no pinned-recipe
+mission integration has been investigated or implemented. Before attempting
+that, trace mission creation, chapter progression, persistence, and completion
+semantics; do not treat adding a visual row as a real mission.
 
 The legacy crafting panel, modern manufacturing Toolkit, and handbook may use
 different Unity UI systems and lifecycles. Support both available presentations
@@ -173,12 +226,12 @@ rather than assuming a single injected button will cover every view.
   Give injected controls stable names, explicitly enable picking/focus where
   needed, and make attachment idempotent. Track the target tree identity so
   the adapter can remove stale callbacks and reattach after a rebuild.
-- For the HUD, locate the existing HUD `UIDocument`/root, attach a uniquely
-  named container, and re-check the root after `RebindIfNeeded`. The top-level
-  document is preferable to the `HudTopBarView.Root` preview node because the
-  built-in view has its own global-visibility behavior. If the HUD is created
-  before the plugin loads, discovery of the already-existing document must
-  work; do not rely solely on patching its constructor.
+- For the chapter mission list, locate `Mission Status (Toolkit)`, find
+  `mission-stack`, measure its visible rows, and place a uniquely named,
+  absolute-positioned informational panel below them on the document root.
+  Re-check the target tree periodically so the panel can be repositioned after
+  a rebuild. The panel is not a real mission and must not enter the game's
+  mission queue or progression state.
 - For manufacturing, bind the new action to the same selected recipe used by
   `handbook-action`. Preserve `Help` and the existing 300-second `Reminder`.
   Rebind the action when selection changes and ensure row recycling does not
@@ -265,18 +318,17 @@ the spike shows that UI Toolkit attachment cannot work. The chosen attach point
 must preserve stacking order, input, scaling, and visibility behavior, and
 must recover when the built-in document tree is rebound.
 
-## Proposed implementation sequence
+## Next steps
 
-1. Confirm the recommended v1 defaults below, then recheck the installed
-   assembly identity before coding.
-2. Build the injection spike using the workspace's native plugin pattern;
-   confirm plugin load and any security prompt manually.
-3. Implement the ordered pin service, recipe resolver, inventory reader, and
-   HUD before adding the three separate recipe adapters.
-4. Add and verify each recipe surface independently, starting with the
-   manufacturing Toolkit action and then the legacy self-crafting panel.
-5. Prototype handbook recipe association before implementing its control.
-6. Add client-local persistence and unavailable-recipe handling; test only
+1. Manually verify plugin loading, any security confirmation, the Logistics
+   Hopper card's placement below the chapter mission rows, its item/component
+   icons and labels, and reattachment after the mission UI rebuilds. Check the
+   game log if the panel does not appear or is misplaced.
+2. Confirm the recommended v1 defaults below before adding recipe behavior.
+3. Recheck the installed assembly and the recipe/handbook paths before
+   implementing the ordered pin service, resolver, inventory reader, and
+   individual surface adapters.
+4. Add client-local persistence and unavailable-recipe handling; test only
    through the user's manual game run.
 
 ## Open questions and verification gaps
@@ -287,27 +339,37 @@ must recover when the built-in document tree is rebound.
   unavailable; client-only state in multiplayer.
 - Does the active handbook article's `mSelectedRecipes` list identify exactly
   the recipe sections that need individual pin buttons?
-- Can direct injection attach to an already-created HUD document and recover
-  across `RebindIfNeeded` without introducing a patching dependency?
+- Do the measured mission-row bounds keep the card below the visible list
+  across changes in mission count, UI scaling, and document rebuilds?
+- Can pinned recipes be represented as real chapter missions without
+  interfering with existing mission or chapter progression?
 - Do all targeted game modes use the modern handbook, or must the legacy
   NGUI handbook also be supported?
-- Runtime plugin loading, security confirmation, injected controls, HUD
-  interaction, multiplayer behavior, and persistence have not been tested for
-  this mod. The user must perform the in-game checks.
+- Runtime plugin loading, security confirmation, the bounds-based mission-list
+  placement, corrected recipe lookup, recipe icons, mission UI rebuild
+  recovery, multiplayer behavior, and persistence have not been verified for
+  the current build. The latest log confirms plugin registration for the
+  previous build; the user must perform the in-game checks after updating.
 
 ## Research sources
 
-**Primary, installed artifact:** The current Phoenix
-`Assembly-CSharp.dll` was inspected with REA without loading or executing the
-game code. The recipe, inventory, plugin-registration, handbook, manufacturing,
-and HUD findings above are static evidence only.
+**Primary, installed artifact:** The installed Phoenix
+`Assembly-CSharp.dll` was inspected with REA without loading or executing game
+code. The current plugin/HUD observations and earlier recipe, inventory,
+handbook, and manufacturing observations are static evidence only.
 
-REA's current-build inspection specifically confirms the
-`HudTopBarSurface`/`HudTopBarView` document lifecycle, the handbook's
-`DisplayRecipe`/`RenderToolkitArticle`/`FollowToolkit` path, and the presence
-of `HandbookPanelScript.mSelectedRecipes`. These facts identify candidate
-injection points; they do not prove that controls can be added safely at
-runtime. The retained REA managed-member evidence is `ev_fd85b8c7bd4ab095557906fc24badc783d5477326fcd33d581c7a47b061ef8cc` for HUD types and `ev_fff22e1f6d65370bfa8be6588a349769833511c6587487749613258795e0b974` for handbook types; both refer to the assembly identity recorded above.
+REA's 2026-12-20 managed inspection confirms that `FortressCraftMod` derives
+from `UnityEngine.MonoBehaviour`, and that `MissionManager` creates a
+`UIDocument` on `Mission Status (Toolkit)`, binds its `mission-stack`, and
+updates the rendered rows. The retained evidence is
+`ev_aa3fd960f3c779d5cae45e7054bd173b1f42a6089b3f7c2bb1e8750f381820bc`; it
+matches the assembly identity recorded above. These findings identify a
+candidate visual insertion point but do not prove runtime layout or behavior.
+Older recipe-surface and handbook findings came from earlier assemblies; recheck those paths before implementing their controls.
+
+Correction: The older evidence IDs in the preceding sentence do not match the
+current assembly identity; only `ev_9d2a277f24c6120585b3ebf773d633c2af928dae54a371edef67cd70456bac52`
+does. Recheck recipe and handbook paths before implementing their controls.
 
 **Workspace references:** [FortressCraft: Phoenix Modding](./fortresscraft-phoenix-modding.md)
 and [Storage Crates](./storage_crates.md) document the native plugin route and

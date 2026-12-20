@@ -6,9 +6,9 @@ FortressCraft: Phoenix is Steam AppID `1038080`, built on Unity Mono. The
 current `Player.log` reports `1.00 - Early Access` on Unity `6000.2.7f2`. The
 currently installed managed game assembly is at
 `SteamLibrary\steamapps\common\FortressCraft  Phoenix\FortressCraftPhoenix_Data\Managed\Assembly-CSharp.dll`
-(SHA-256 `4f8528c0e9206a53d3e72ca6d113ff6a8fad5553f79aba7ccaa52f9e52e3e1a6`,
-MVID `6ed5297f-bdf9-4732-8786-8ae34835a109`; REA Evidence
-`ev_4e5856899cb77ba1b1a0cf43b23a62f3ac5cd606f1feb6b2162136f392d38d8c`).
+(SHA-256 `37f5110c95673b526180557b2681f750f15976623d5b699c086dbc54f64ff9fa`,
+MVID `ea704dca-cc2c-479b-822a-9ab5e8868cb4`; REA Evidence
+`ev_457dde1177eda22a9992acd3a7a44c8b805f1aca3fdb0a96d4b91519cb840c38`).
 
 The supplied `SteamLibrary\steamapps\common\FortressCraft` installation is
 FortressCraft Evolved (AppID `254200`), not FortressCraft Classic. Evolved and
@@ -39,8 +39,9 @@ The Evolved guide documents a local package layout of
 plugin DLL beside the manifest. Phoenix has a native local Mods root and XML
 loaders. A local version-folder package has loaded successfully in the current
 installation, confirming that layout for this tested setup but not every
-discovery or override rule. Workshop content is installed separately and
-should not be used to infer the local layout.
+discovery or override rule. Workshop content is installed separately. One
+inspected Phoenix Workshop item has `mod.config` directly at the item root;
+this is an observed Workshop layout, not a reason to flatten local packages.
 
 ## Native mod API
 
@@ -65,6 +66,28 @@ Phoenix managed assemblies, and has loaded in the user's test; treat that as a
 working combination for this build, not a universal compatibility guarantee.
 No BepInEx or MelonLoader installation was found in the inspected game folder;
 an external loader is not required by the native mechanism described above.
+
+### Steam Workshop submission
+
+The currently inspected Phoenix assembly contains a native Workshop
+submit/update flow in `ModManager` (`ShowWorkshopSubmitDialog`,
+`BeginSubmission`, and `UploadMod`). Static inspection found Steam UGC calls to
+create an item or update one, set its title, description, visibility, tags and
+content directory, and submit the update. The upload code looks for a preview
+named `SteamPreview.png`; the assembly also contains author-ID validation and
+code-of-conduct acceptance paths. This establishes that a native publisher is
+implemented in this build, not that a submission has succeeded.
+
+The Workshop loader reports a missing `mod.config` when it is absent from the
+Workshop item's root. The inspected Workshop example is flat at that root, while
+local mods use a version subfolder. When submitting a local versioned mod,
+ensure the uploader sends the version folder's contents so the item root has
+`mod.config`, `Xml\`, and any `plugin_*.dll` directly inside it; verify the
+resulting Workshop item before making it public. Include `README.md` and
+`SteamPreview.png` in that content root. Use Phoenix's native uploader, retain
+the Workshop ID it creates for future updates, and confirm the final item
+visibility on Steam. Exact menu labels and a successful end-to-end upload have
+not been manually verified.
 
 ## Unity AssetBundles and rendering
 
