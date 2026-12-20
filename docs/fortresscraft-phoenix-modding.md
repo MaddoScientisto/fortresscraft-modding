@@ -66,6 +66,42 @@ working combination for this build, not a universal compatibility guarantee.
 No BepInEx or MelonLoader installation was found in the inspected game folder;
 an external loader is not required by the native mechanism described above.
 
+## Unity AssetBundles and rendering
+
+The native plugin loader loads `plugin_*.dll`; this does not imply that Phoenix
+automatically loads arbitrary AssetBundles found in a mod package. In a
+plugin-based asset mod, keep the bundle in the versioned package and have the
+plugin resolve its path relative to its own assembly location, then call
+`AssetBundle.LoadFromFile` and `LoadAsset<T>`. Check both results and report
+failures explicitly. Treat the bundle subfolder and asset names as the
+plugin's own package contract, not Phoenix loader conventions.
+
+Build the bundle for the target platform and use the Unity Editor version
+reported by the game. Match the game's active render pipeline as well as its
+package: having HDRP installed in the build project is not enough if no
+`HDRenderPipelineAsset` is active in `GraphicsSettings`. A bundle built with
+HDRP materials while the build project has no active HDRP pipeline may load
+its meshes but render the materials magenta. For HDRP/Lit materials, assign
+their color textures to the expected property (for example, `_BaseColorMap`)
+and validate the shader and texture references in the built prefab.
+
+Use the game's runtime log to identify the active graphics API instead of
+assuming the Windows default. Phoenix was observed forcing Vulkan, so its
+Windows bundle build had to include Vulkan in `PlayerSettings` graphics APIs.
+For compiler-platform errors, resolve the reported number against the matching
+Unity Editor enum; in the tested Unity version, platform `18` is Vulkan. Restore
+the project's previous automatic/explicit API selection after bundle
+generation.
+
+A `-nographics` AssetBundle build can check serialization and asset references,
+but cannot prove that a shader renders in Phoenix. A visible mesh with a
+magenta surface is not successful material validation. Restart the game to
+load the rebuilt bundle, inspect the fresh `Player.log` for shader diagnostics,
+and verify the appearance in-game. The [asset-mod README](../mods/madoka-player-model/README.md)
+and [MODLOG](../mods/madoka-player-model/MODLOG.md) record the concrete test
+and its limits; do not treat its package paths or shader choices as universal
+loader contracts.
+
 ## Machine windows and the modern Toolkit UI
 
 The current build has both the legacy NGUI machine-window system and a modern

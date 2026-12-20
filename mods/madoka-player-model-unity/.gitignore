@@ -1,0 +1,17 @@
+/Assets/SourceCharacter/
+/Assets/Generated/
+/Assets/Generated.meta
+/Assets/SourceCharacter.meta
+/Assets/HDRPDefaultResources/
+/Assets/HDRPDefaultResources.meta
+/Library/
+/Logs/
+/Temp/
+/obj/
+/Build/
+/UserSettings/
+/ProjectSettings/EditorSettings.asset
+/ProjectSettings/GraphicsSettings.asset
+/ProjectSettings/QualitySettings.asset
+/ProjectSettings/TagManager.asset
+/ProjectSettings/ProjectSettings.asset
