@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Reflection;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -8,26 +10,103 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
     private const string MissionStatusDocumentObjectName = "Mission Status (Toolkit)";
     private const string MissionStackName = "mission-stack";
     private const string PanelName = "maddoscientisto-pinned-recipes-panel";
-    private const string PreviewRecipeSetId = "Manufacturer";
-    private const string PreviewRecipeKey = "hopperlog";
+    private const string HandbookButtonName = "handbook-action";
+    private const string PinButtonName = "maddoscientisto-pinned-recipes-action";
+    private const string UnpinButtonName = "maddoscientisto-unpin-recipe-action";
+    private const string HandbookArticleContentName = "article-content";
+    private const string HandbookActionsNamePrefix = "maddoscientisto-pinned-recipes-handbook-actions";
+    private const string HandbookSectionClass = "hb-section";
+    private const string HandbookDocumentHeadingClass = "hb-document-heading";
+    private const string HandbookManufacturerHeading = "Manufacturer";
+    private const int HandbookRecipeSectionOffset = 1;
+    private const float PinButtonGap = 6f;
+    private const float HandbookActionButtonWidth = 98f;
+    private const float HandbookActionButtonHeight = 32f;
     private const float PanelMaximumWidth = 380f;
     private const float PanelGap = 6f;
+    private const float PinnedRecipeListMaximumHeight = 380f;
+    private static readonly Color PinButtonBackground = new Color(0.06f, 0.19f, 0.25f, 1f);
+    private static readonly Color PinButtonBorder = new Color(0.68f, 0.72f, 0.76f, 1f);
+    private static readonly Color PinButtonText = new Color(0.91f, 0.95f, 0.97f, 1f);
+
+    private static readonly FieldInfo ManufacturingSurfaceField =
+        typeof(CraftingPanelLabel).GetField(
+            "manufacturingSurface",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+    private static readonly FieldInfo ManufacturingSourcesField =
+        typeof(CraftingPanelLabel).GetField(
+            "manufacturingSources",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+    private static readonly FieldInfo ManufacturingHandbookButtonField =
+        typeof(ManufacturingPlantView).GetField(
+            "handbook",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+    private static readonly FieldInfo HandbookPanelInstanceField =
+        typeof(HandbookPanelScript).GetField(
+            "instance",
+            BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+    private static readonly FieldInfo HandbookToolkitOpenField =
+        typeof(HandbookPanelScript).GetField(
+            "toolkitOpen",
+            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+    private static readonly FieldInfo HandbookToolkitCanvasField =
+        typeof(HandbookPanelScript).GetField(
+            "toolkitCanvas",
+            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+    private static readonly FieldInfo HandbookToolkitSelectedField =
+        typeof(HandbookPanelScript).GetField(
+            "toolkitSelected",
+            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+    private static readonly FieldInfo HandbookToolkitSelectedKeyField =
+        GetToolkitSelectedField("Key");
+    private static readonly PropertyInfo ToolkitPointerRootProperty =
+        typeof(CraftingPanelLabel).GetProperty(
+            "ToolkitPointerRoot",
+            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+
+    private static FieldInfo GetToolkitSelectedField(string fieldName)
+    {
+        return HandbookToolkitSelectedField == null
+            ? null
+            : HandbookToolkitSelectedField.FieldType.GetField(
+                fieldName,
+                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+    }
 
     private VisualElement attachedRoot;
     private VisualElement attachedMissionStack;
     private VisualElement panel;
-    private CraftData panelRecipe;
     private ResearchIconAtlas panelIconAtlas;
+    private readonly List<PinnedRecipeEntry> pinnedRecipes = new List<PinnedRecipeEntry>();
     private readonly List<IngredientProgressRow> ingredientProgressRows =
         new List<IngredientProgressRow>();
-    private CraftData previewRecipe;
+    private VisualElement attachedCraftingRoot;
+    private VisualElement attachedCraftingButtonParent;
+    private Button attachedHandbookButton;
+    private Button pinButton;
+    private Button unpinButton;
+    private bool craftingUnpinVisible;
+    private object attachedHandbookPanel;
+    private VisualElement attachedHandbookContent;
+    private readonly List<HandbookRecipeActionRow> handbookActionRows =
+        new List<HandbookRecipeActionRow>();
+    private readonly List<string> attachedHandbookRecipeKeys = new List<string>();
     private ResearchIconAtlas iconAtlas;
     private float scanCountdown;
+    private int pinListVersion;
+    private int panelPinListVersion = -1;
     private bool waitingForMissionListLogged;
     private bool waitingForMissionRowsLogged;
-    private bool waitingForPreviewRecipeLogged;
     private bool waitingForIconAtlasLogged;
     private bool waitingForInventoryLogged;
+    private bool waitingForHandbookButtonLogged;
+    private bool waitingForCraftingOverlayHostLogged;
+    private bool waitingForSelectedRecipeLogged;
+    private bool waitingForHandbookRecipesLogged;
+    private bool waitingForHandbookRecipeSectionsLogged;
+    private bool missingHandbookAccessLogged;
+    private bool missingSelectionAccessLogged;
+    private bool missingToolkitPointerRootLogged;
 
     public override ModRegistrationData Register()
     {
@@ -45,7 +124,9 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
         }
 
         scanCountdown = HudScanIntervalSeconds;
+        AttachToCraftingInterface();
         AttachToMissionList();
+        AttachToHandbookActions();
     }
 
     private void AttachToMissionList()
@@ -76,15 +157,7 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
             attachedMissionStack = missionStack;
         }
 
-        if (!TryLoadPreviewData())
-        {
-            if (panel != null)
-            {
-                panel.style.display = DisplayStyle.None;
-            }
-
-            return;
-        }
+        LoadIconAtlas();
 
         if (!TryGetVisibleMissionBounds(missionStack, out Rect missionBounds))
         {
@@ -108,16 +181,18 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
             panel = root.Q<VisualElement>(PanelName);
         }
 
-        if (panel == null || panelRecipe != previewRecipe || panelIconAtlas != iconAtlas)
+        if (panel == null ||
+            panelIconAtlas != iconAtlas ||
+            panelPinListVersion != pinListVersion)
         {
             if (panel != null)
             {
                 panel.RemoveFromHierarchy();
             }
 
-            panel = CreatePanel(previewRecipe, iconAtlas);
-            panelRecipe = previewRecipe;
+            panel = CreatePanel(iconAtlas);
             panelIconAtlas = iconAtlas;
+            panelPinListVersion = pinListVersion;
         }
 
         if (panel.parent != root)
@@ -131,44 +206,13 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
         RefreshIngredientProgress();
     }
 
-    private bool TryLoadPreviewData()
+    private void LoadIconAtlas()
     {
-        if (previewRecipe == null)
-        {
-            var recipes = CraftData.GetRecipesForSet(PreviewRecipeSetId);
-            if (recipes != null)
-            {
-                for (int i = 0; i < recipes.Count; i++)
-                {
-                    if (recipes[i] != null && recipes[i].Key == PreviewRecipeKey)
-                    {
-                        previewRecipe = recipes[i];
-                        Debug.Log("[Pinned Recipes] Resolved recipe " + previewRecipe.Key + ".");
-                        break;
-                    }
-                }
-            }
-        }
-
         if (iconAtlas == null)
         {
             iconAtlas = Resources.Load<ResearchIconAtlas>("ResearchIconAtlas");
         }
 
-        if (previewRecipe == null)
-        {
-            if (!waitingForPreviewRecipeLogged)
-            {
-                Debug.LogWarning(
-                    "[Pinned Recipes] Waiting for recipe key " + PreviewRecipeKey +
-                    " in recipe set ID " + PreviewRecipeSetId + ".");
-                waitingForPreviewRecipeLogged = true;
-            }
-
-            return false;
-        }
-
-        waitingForPreviewRecipeLogged = false;
         if (iconAtlas == null && !waitingForIconAtlasLogged)
         {
             Debug.LogWarning("[Pinned Recipes] Handbook icon atlas is unavailable; showing recipe names without icons.");
@@ -178,8 +222,823 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
         {
             waitingForIconAtlasLogged = false;
         }
+    }
+
+    private void AttachToCraftingInterface()
+    {
+        CraftingPanelLabel craftingPanel = CraftingPanelLabel.instance;
+        if (craftingPanel == null)
+        {
+            DetachCraftingButton();
+            waitingForHandbookButtonLogged = false;
+            waitingForSelectedRecipeLogged = false;
+            return;
+        }
+
+        if (ToolkitPointerRootProperty == null)
+        {
+            if (!missingToolkitPointerRootLogged)
+            {
+                Debug.LogWarning("[Pinned Recipes] CraftingPanelLabel.ToolkitPointerRoot is unavailable.");
+                missingToolkitPointerRootLogged = true;
+            }
+
+            DetachCraftingButton();
+            return;
+        }
+
+        VisualElement root =
+            ToolkitPointerRootProperty.GetValue(craftingPanel, null) as VisualElement;
+        if (root == null)
+        {
+            DetachCraftingButton();
+            waitingForHandbookButtonLogged = false;
+            waitingForSelectedRecipeLogged = false;
+            return;
+        }
+
+        missingToolkitPointerRootLogged = false;
+        ManufacturingPlantView view = GetManufacturingView(craftingPanel);
+        Button handbookButton = view == null || ManufacturingHandbookButtonField == null
+            ? null
+            : ManufacturingHandbookButtonField.GetValue(view) as Button;
+        if (handbookButton == null)
+        {
+            handbookButton = root.Q<Button>(HandbookButtonName);
+        }
+
+        if (handbookButton == null || handbookButton.parent == null)
+        {
+            if (!waitingForHandbookButtonLogged)
+            {
+                Debug.LogWarning("[Pinned Recipes] The active crafting Toolkit Handbook button was not found.");
+                waitingForHandbookButtonLogged = true;
+            }
+
+            DetachCraftingButton();
+            return;
+        }
+
+        waitingForHandbookButtonLogged = false;
+        VisualElement buttonHost = GetCraftingOverlayHost(root, view);
+        if (buttonHost == null)
+        {
+            if (!waitingForCraftingOverlayHostLogged)
+            {
+                Debug.LogWarning("[Pinned Recipes] No safe overlay host exists outside the crafting view.");
+                waitingForCraftingOverlayHostLogged = true;
+            }
+
+            DetachCraftingButton();
+            return;
+        }
+
+        waitingForCraftingOverlayHostLogged = false;
+        if (pinButton != null &&
+            unpinButton != null &&
+            attachedCraftingRoot == root &&
+            attachedHandbookButton == handbookButton &&
+            attachedCraftingButtonParent == buttonHost &&
+            pinButton.parent == buttonHost &&
+            unpinButton.parent == buttonHost)
+        {
+            UpdatePinButton(craftingPanel);
+            PositionPinButton();
+            return;
+        }
+
+        DetachCraftingButton();
+        IResolvedStyle handbookStyle = handbookButton.resolvedStyle;
+        float actionHeight = handbookStyle.height > 0f ? handbookStyle.height : 36f;
+        float actionFontSize = handbookStyle.fontSize > 0f ? handbookStyle.fontSize : 13f;
+        float pinWidth = handbookStyle.width > 0f
+            ? Mathf.Min(handbookStyle.width, 112f)
+            : 106f;
+        float unpinWidth = handbookStyle.width > 0f
+            ? Mathf.Min(handbookStyle.width, 92f)
+            : 84f;
+
+        pinButton = new Button
+        {
+            name = PinButtonName,
+            text = "Pin +1"
+        };
+        StyleActionButton(pinButton, pinWidth, actionHeight, actionFontSize);
+        pinButton.clicked += OnPinButtonClicked;
+        pinButton.style.position = Position.Absolute;
+        pinButton.style.marginLeft = 0f;
+        pinButton.style.marginRight = 0f;
+        pinButton.style.marginTop = 0f;
+        pinButton.style.marginBottom = 0f;
+        buttonHost.Add(pinButton);
+
+        unpinButton = new Button
+        {
+            name = UnpinButtonName,
+            text = "Unpin"
+        };
+        StyleActionButton(unpinButton, unpinWidth, actionHeight, actionFontSize);
+        unpinButton.clicked += OnUnpinButtonClicked;
+        unpinButton.style.position = Position.Absolute;
+        unpinButton.style.marginLeft = 0f;
+        unpinButton.style.marginRight = 0f;
+        unpinButton.style.marginTop = 0f;
+        unpinButton.style.marginBottom = 0f;
+        unpinButton.style.display = DisplayStyle.None;
+        buttonHost.Add(unpinButton);
+
+        attachedCraftingRoot = root;
+        attachedCraftingButtonParent = buttonHost;
+        attachedHandbookButton = handbookButton;
+        UpdatePinButton(craftingPanel);
+        PositionPinButton();
+        Debug.Log("[Pinned Recipes] Added styled Pin +1 and Unpin buttons beside Handbook in the overlay.");
+    }
+
+    private static void StyleActionButton(
+        Button target,
+        float width,
+        float height,
+        float fontSize)
+    {
+        target.style.width = width;
+        target.style.minWidth = width;
+        target.style.height = height;
+        target.style.minHeight = height;
+        target.style.backgroundColor = PinButtonBackground;
+        target.style.borderTopColor = PinButtonBorder;
+        target.style.borderRightColor = PinButtonBorder;
+        target.style.borderBottomColor = PinButtonBorder;
+        target.style.borderLeftColor = PinButtonBorder;
+        target.style.borderTopWidth = 2f;
+        target.style.borderRightWidth = 2f;
+        target.style.borderBottomWidth = 2f;
+        target.style.borderLeftWidth = 2f;
+        target.style.borderTopLeftRadius = 5f;
+        target.style.borderTopRightRadius = 5f;
+        target.style.borderBottomLeftRadius = 5f;
+        target.style.borderBottomRightRadius = 5f;
+        target.style.color = PinButtonText;
+        target.style.fontSize = fontSize;
+        target.style.paddingLeft = 10f;
+        target.style.paddingRight = 10f;
+        target.style.paddingTop = 5f;
+        target.style.paddingBottom = 5f;
+        target.style.unityFontStyleAndWeight = FontStyle.Bold;
+        target.style.unityTextAlign = TextAnchor.MiddleCenter;
+        target.style.flexShrink = 0f;
+    }
+
+    private static VisualElement GetCraftingOverlayHost(
+        VisualElement toolkitRoot,
+        ManufacturingPlantView view)
+    {
+        VisualElement manufacturingRoot = view == null ? null : view.Root;
+        if (manufacturingRoot == null)
+        {
+            return null;
+        }
+
+        VisualElement host = manufacturingRoot.parent;
+        if (host == null &&
+            toolkitRoot != null &&
+            !IsInVisualTree(toolkitRoot, manufacturingRoot))
+        {
+            host = toolkitRoot;
+        }
+
+        return host == null || IsInVisualTree(host, manufacturingRoot)
+            ? null
+            : host;
+    }
+
+    private static bool IsInVisualTree(VisualElement element, VisualElement root)
+    {
+        for (VisualElement current = element; current != null; current = current.parent)
+        {
+            if (current == root)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private void PositionPinButton()
+    {
+        if (pinButton == null ||
+            unpinButton == null ||
+            attachedCraftingButtonParent == null ||
+            attachedHandbookButton == null ||
+            pinButton.parent != attachedCraftingButtonParent ||
+            unpinButton.parent != attachedCraftingButtonParent)
+        {
+            return;
+        }
+
+        Rect handbookBounds = attachedHandbookButton.worldBound;
+        if (handbookBounds.width <= 0f || handbookBounds.height <= 0f)
+        {
+            pinButton.style.display = DisplayStyle.None;
+            unpinButton.style.display = DisplayStyle.None;
+            return;
+        }
+
+        Vector2 handbookPosition =
+            attachedCraftingButtonParent.WorldToLocal(handbookBounds.position);
+        float pinButtonWidth = pinButton.resolvedStyle.width;
+        if (pinButtonWidth <= 0f)
+        {
+            pinButtonWidth = handbookBounds.width;
+            pinButton.style.width = pinButtonWidth;
+            pinButton.style.minWidth = pinButtonWidth;
+        }
+
+        float pinButtonHeight = pinButton.resolvedStyle.height;
+        if (pinButtonHeight <= 0f)
+        {
+            pinButton.style.height = handbookBounds.height;
+            pinButton.style.minHeight = handbookBounds.height;
+        }
+
+        float buttonLeft = handbookPosition.x;
+        if (craftingUnpinVisible)
+        {
+            float unpinButtonWidth = unpinButton.resolvedStyle.width;
+            if (unpinButtonWidth <= 0f)
+            {
+                unpinButtonWidth = 84f;
+            }
+
+            float unpinButtonLeft = buttonLeft - unpinButtonWidth - PinButtonGap;
+            unpinButton.style.left = unpinButtonLeft;
+            unpinButton.style.top = handbookPosition.y;
+            unpinButton.style.display = DisplayStyle.Flex;
+            buttonLeft = unpinButtonLeft;
+        }
+        else
+        {
+            unpinButton.style.display = DisplayStyle.None;
+        }
+
+        pinButton.style.left = buttonLeft - pinButtonWidth - PinButtonGap;
+        pinButton.style.top = handbookPosition.y;
+        pinButton.style.display = DisplayStyle.Flex;
+    }
+
+    private void UpdatePinButton(CraftingPanelLabel craftingPanel)
+    {
+        if (pinButton == null)
+        {
+            return;
+        }
+
+        CraftData selectedRecipe = GetSelectedRecipe(craftingPanel);
+        bool hasSelectedRecipe = selectedRecipe != null &&
+            !string.IsNullOrEmpty(selectedRecipe.Key);
+        int pinnedCount = hasSelectedRecipe ? GetPinnedCount(selectedRecipe.Key) : 0;
+        craftingUnpinVisible = hasSelectedRecipe && pinnedCount > 0;
+        pinButton.text = "Pin +1";
+        pinButton.SetEnabled(hasSelectedRecipe && pinnedCount < int.MaxValue);
+        if (unpinButton != null)
+        {
+            unpinButton.text = "Unpin";
+            unpinButton.SetEnabled(craftingUnpinVisible);
+            unpinButton.style.display = craftingUnpinVisible
+                ? DisplayStyle.Flex
+                : DisplayStyle.None;
+        }
+
+        if (hasSelectedRecipe)
+        {
+            waitingForSelectedRecipeLogged = false;
+        }
+        else if (!waitingForSelectedRecipeLogged)
+        {
+            Debug.Log("[Pinned Recipes] Waiting for a selected crafting recipe.");
+            waitingForSelectedRecipeLogged = true;
+        }
+    }
+
+    private CraftData GetSelectedRecipe(CraftingPanelLabel craftingPanel)
+    {
+        if (craftingPanel == null ||
+            ManufacturingSurfaceField == null ||
+            ManufacturingSourcesField == null)
+        {
+            LogMissingSelectionAccess();
+            return null;
+        }
+
+        ManufacturingPlantView view = GetManufacturingView(craftingPanel);
+        ManufacturingRecipeDisplay selected = view == null ? null : view.Selected;
+        if (selected == null || string.IsNullOrEmpty(selected.Key))
+        {
+            return null;
+        }
+
+        Dictionary<string, CraftData> sources =
+            ManufacturingSourcesField.GetValue(craftingPanel) as Dictionary<string, CraftData>;
+        if (sources == null || !sources.TryGetValue(selected.Key, out CraftData recipe) || recipe == null)
+        {
+            LogMissingSelectionAccess();
+            return null;
+        }
+
+        missingSelectionAccessLogged = false;
+        return recipe;
+    }
+
+    private ManufacturingPlantView GetManufacturingView(CraftingPanelLabel craftingPanel)
+    {
+        if (craftingPanel == null || ManufacturingSurfaceField == null)
+        {
+            return null;
+        }
+
+        ManufacturingToolkitSurface surface =
+            ManufacturingSurfaceField.GetValue(craftingPanel) as ManufacturingToolkitSurface;
+        return surface == null ? null : surface.View;
+    }
+
+    private void LogMissingSelectionAccess()
+    {
+        if (!missingSelectionAccessLogged)
+        {
+            Debug.LogWarning(
+                "[Pinned Recipes] The selected recipe could not be resolved from the active crafting Toolkit view.");
+            missingSelectionAccessLogged = true;
+        }
+    }
+
+    private void OnPinButtonClicked()
+    {
+        CraftingPanelLabel craftingPanel = CraftingPanelLabel.instance;
+        CraftData selectedRecipe = GetSelectedRecipe(craftingPanel);
+        if (selectedRecipe == null || string.IsNullOrEmpty(selectedRecipe.Key))
+        {
+            UpdatePinButton(craftingPanel);
+            PositionPinButton();
+            return;
+        }
+
+        AdjustPinnedRecipeCount(selectedRecipe, 1);
+    }
+
+    private void OnUnpinButtonClicked()
+    {
+        CraftingPanelLabel craftingPanel = CraftingPanelLabel.instance;
+        CraftData selectedRecipe = GetSelectedRecipe(craftingPanel);
+        if (selectedRecipe == null || string.IsNullOrEmpty(selectedRecipe.Key))
+        {
+            UpdatePinButton(craftingPanel);
+            PositionPinButton();
+            return;
+        }
+
+        AdjustPinnedRecipeCount(selectedRecipe, -1);
+    }
+
+    private void OnHandbookPinButtonClicked(CraftData recipe)
+    {
+        AdjustPinnedRecipeCount(recipe, 1);
+    }
+
+    private void OnHandbookUnpinButtonClicked(CraftData recipe)
+    {
+        AdjustPinnedRecipeCount(recipe, -1);
+    }
+
+    private bool AdjustPinnedRecipeCount(CraftData recipe, int delta)
+    {
+        if (recipe == null || string.IsNullOrEmpty(recipe.Key))
+        {
+            Debug.LogWarning("[Pinned Recipes] Cannot change the count for an invalid recipe.");
+            return false;
+        }
+
+        int pinnedIndex = FindPinnedRecipeIndex(recipe.Key);
+        if (delta > 0)
+        {
+            if (pinnedIndex < 0)
+            {
+                pinnedRecipes.Add(new PinnedRecipeEntry(recipe));
+                Debug.Log("[Pinned Recipes] Pinned recipe " + recipe.Key + " (x1).");
+            }
+            else
+            {
+                PinnedRecipeEntry entry = pinnedRecipes[pinnedIndex];
+                if (entry.Count == int.MaxValue)
+                {
+                    Debug.LogWarning(
+                        "[Pinned Recipes] The pin count limit was reached for " +
+                        recipe.Key + ".");
+                    return false;
+                }
+
+                entry.Count++;
+                Debug.Log(
+                    "[Pinned Recipes] Pinned recipe " + recipe.Key +
+                    " (x" + entry.Count + ").");
+            }
+        }
+        else if (delta < 0)
+        {
+            if (pinnedIndex < 0)
+            {
+                return false;
+            }
+
+            PinnedRecipeEntry entry = pinnedRecipes[pinnedIndex];
+            if (entry.Count <= 1)
+            {
+                pinnedRecipes.RemoveAt(pinnedIndex);
+                Debug.Log("[Pinned Recipes] Unpinned recipe " + recipe.Key + ".");
+            }
+            else
+            {
+                entry.Count--;
+                Debug.Log(
+                    "[Pinned Recipes] Reduced recipe " + recipe.Key +
+                    " to x" + entry.Count + ".");
+            }
+        }
+        else
+        {
+            Debug.LogWarning("[Pinned Recipes] A recipe count change must be positive or negative.");
+            return false;
+        }
+
+        pinListVersion++;
+        UpdatePinButton(CraftingPanelLabel.instance);
+        PositionPinButton();
+        UpdateHandbookActionButtons();
+        AttachToMissionList();
+        return true;
+    }
+
+    private int FindPinnedRecipeIndex(string recipeKey)
+    {
+        if (string.IsNullOrEmpty(recipeKey))
+        {
+            return -1;
+        }
+
+        for (int i = 0; i < pinnedRecipes.Count; i++)
+        {
+            if (pinnedRecipes[i] != null &&
+                pinnedRecipes[i].Recipe != null &&
+                pinnedRecipes[i].Recipe.Key == recipeKey)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    private int GetPinnedCount(string recipeKey)
+    {
+        int index = FindPinnedRecipeIndex(recipeKey);
+        return index < 0 ? 0 : pinnedRecipes[index].Count;
+    }
+
+    private void AttachToHandbookActions()
+    {
+        if (HandbookPanelInstanceField == null ||
+            HandbookToolkitOpenField == null ||
+            HandbookToolkitCanvasField == null ||
+            HandbookToolkitSelectedField == null ||
+            HandbookToolkitSelectedKeyField == null)
+        {
+            if (!missingHandbookAccessLogged)
+            {
+                Debug.LogWarning(
+                    "[Pinned Recipes] The Handbook Toolkit selection fields are unavailable.");
+                missingHandbookAccessLogged = true;
+            }
+
+            DetachHandbookActions();
+            return;
+        }
+
+        object handbookPanel = HandbookPanelInstanceField.GetValue(null);
+        if (handbookPanel == null)
+        {
+            DetachHandbookActions();
+            return;
+        }
+
+        object toolkitOpenValue = HandbookToolkitOpenField.GetValue(handbookPanel);
+        if (!(toolkitOpenValue is bool) || !(bool)toolkitOpenValue)
+        {
+            DetachHandbookActions();
+            return;
+        }
+
+        VisualElement toolkitCanvas =
+            HandbookToolkitCanvasField.GetValue(handbookPanel) as VisualElement;
+        object selectedTopic = HandbookToolkitSelectedField.GetValue(handbookPanel);
+        string itemKey = selectedTopic == null
+            ? null
+            : HandbookToolkitSelectedKeyField.GetValue(selectedTopic) as string;
+        VisualElement articleContent = toolkitCanvas == null
+            ? null
+            : toolkitCanvas.Q<VisualElement>(HandbookArticleContentName);
+        if (articleContent == null || string.IsNullOrEmpty(itemKey))
+        {
+            DetachHandbookActions();
+            return;
+        }
+
+        List<CraftData> allRecipes = CraftData.maCraftData;
+        if (allRecipes == null)
+        {
+            if (!waitingForHandbookRecipesLogged)
+            {
+                Debug.LogWarning("[Pinned Recipes] Handbook recipe data is not loaded yet.");
+                waitingForHandbookRecipesLogged = true;
+            }
+
+            DetachHandbookActions();
+            return;
+        }
+
+        waitingForHandbookRecipesLogged = false;
+        missingHandbookAccessLogged = false;
+        List<CraftData> recipes = GetHandbookRecipes(itemKey, allRecipes);
+        if (recipes.Count == 0)
+        {
+            DetachHandbookActions();
+            return;
+        }
+
+        List<Label> recipeHeadings =
+            GetHandbookRecipeHeadings(articleContent, recipes.Count);
+        if (recipeHeadings == null)
+        {
+            if (!waitingForHandbookRecipeSectionsLogged)
+            {
+                Debug.LogWarning(
+                    "[Pinned Recipes] Waiting for rendered Handbook recipe sections.");
+                waitingForHandbookRecipeSectionsLogged = true;
+            }
+
+            DetachHandbookActions();
+            return;
+        }
+
+        if (IsSameHandbookRecipeList(
+                handbookPanel,
+                articleContent,
+                recipes,
+                recipeHeadings))
+        {
+            UpdateHandbookActionButtons();
+            return;
+        }
+
+        DetachHandbookActions();
+
+        for (int i = 0; i < recipes.Count; i++)
+        {
+            CraftData recipe = recipes[i];
+            Label heading = recipeHeadings[i];
+            VisualElement headingParent = heading.parent;
+            int headingIndex = headingParent.IndexOf(heading);
+            if (headingIndex < 0)
+            {
+                DetachHandbookActions();
+                return;
+            }
+
+            var actionRow = new VisualElement
+            {
+                name = HandbookActionsNamePrefix + "-row-" + i
+            };
+            actionRow.style.flexDirection = FlexDirection.Row;
+            actionRow.style.alignItems = Align.Center;
+            actionRow.style.marginTop = 4f;
+            actionRow.style.marginBottom = 4f;
+
+            var pinAction = new Button
+            {
+                name = HandbookActionsNamePrefix + "-pin-" + i,
+                text = "Pin +1"
+            };
+            StyleActionButton(
+                pinAction,
+                HandbookActionButtonWidth,
+                HandbookActionButtonHeight,
+                12f);
+            pinAction.clicked += () => OnHandbookPinButtonClicked(recipe);
+            actionRow.Add(pinAction);
+
+            var unpinAction = new Button
+            {
+                name = HandbookActionsNamePrefix + "-unpin-" + i,
+                text = "Unpin"
+            };
+            StyleActionButton(
+                unpinAction,
+                HandbookActionButtonWidth,
+                HandbookActionButtonHeight,
+                12f);
+            unpinAction.style.marginLeft = 4f;
+            unpinAction.clicked += () => OnHandbookUnpinButtonClicked(recipe);
+            actionRow.Add(unpinAction);
+
+            headingParent.Insert(headingIndex + 1, actionRow);
+            handbookActionRows.Add(new HandbookRecipeActionRow(
+                recipe,
+                heading,
+                actionRow,
+                pinAction,
+                unpinAction));
+            attachedHandbookRecipeKeys.Add(recipe.Key);
+        }
+
+        attachedHandbookPanel = handbookPanel;
+        attachedHandbookContent = articleContent;
+        waitingForHandbookRecipeSectionsLogged = false;
+        UpdateHandbookActionButtons();
+        Debug.Log(
+            "[Pinned Recipes] Added Handbook pin controls beside " +
+            recipes.Count + " recipe(s) on material " + itemKey + ".");
+    }
+
+    private static List<Label> GetHandbookRecipeHeadings(
+        VisualElement articleContent,
+        int recipeCount)
+    {
+        List<VisualElement> sections =
+            articleContent.Query<VisualElement>(className: HandbookSectionClass).ToList();
+        if (sections.Count < recipeCount + HandbookRecipeSectionOffset)
+        {
+            return null;
+        }
+
+        var recipeHeadings = new List<Label>(recipeCount);
+        for (int i = 0; i < recipeCount; i++)
+        {
+            VisualElement section = sections[i + HandbookRecipeSectionOffset];
+            List<Label> headings =
+                section.Query<Label>(className: HandbookDocumentHeadingClass).ToList();
+            Label recipeHeading = null;
+            for (int j = 0; j < headings.Count; j++)
+            {
+                if (!string.IsNullOrEmpty(headings[j].text) &&
+                    headings[j].text.IndexOf(
+                        HandbookManufacturerHeading,
+                        StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    recipeHeading = headings[j];
+                    break;
+                }
+            }
+
+            if (recipeHeading == null && headings.Count > 0)
+            {
+                recipeHeading = headings[0];
+            }
+
+            if (recipeHeading == null || recipeHeading.parent == null)
+            {
+                return null;
+            }
+
+            recipeHeadings.Add(recipeHeading);
+        }
+
+        return recipeHeadings;
+    }
+
+    private static List<CraftData> GetHandbookRecipes(
+        string itemKey,
+        List<CraftData> allRecipes)
+    {
+        var recipes = new List<CraftData>();
+        var seenRecipeKeys = new HashSet<string>();
+
+        Dictionary<string, List<CraftData>> recipesBySet = CraftData.mRecipesForSet;
+        if (recipesBySet != null)
+        {
+            foreach (List<CraftData> recipeSet in recipesBySet.Values)
+            {
+                if (recipeSet == null)
+                {
+                    continue;
+                }
+
+                for (int i = 0; i < recipeSet.Count; i++)
+                {
+                    AddHandbookRecipe(
+                        itemKey,
+                        recipeSet[i],
+                        recipes,
+                        seenRecipeKeys);
+                }
+            }
+        }
+
+        for (int i = 0; i < allRecipes.Count; i++)
+        {
+            AddHandbookRecipe(itemKey, allRecipes[i], recipes, seenRecipeKeys);
+        }
+
+        return recipes;
+    }
+
+    private static void AddHandbookRecipe(
+        string itemKey,
+        CraftData recipe,
+        List<CraftData> recipes,
+        HashSet<string> seenRecipeKeys)
+    {
+        if (recipe == null ||
+            string.IsNullOrEmpty(recipe.Key) ||
+            recipe.CraftedKey != itemKey ||
+            !seenRecipeKeys.Add(recipe.Key))
+        {
+            return;
+        }
+
+        recipes.Add(recipe);
+    }
+
+    private bool IsSameHandbookRecipeList(
+        object handbookPanel,
+        VisualElement articleContent,
+        List<CraftData> recipes,
+        List<Label> recipeHeadings)
+    {
+        if (attachedHandbookPanel != handbookPanel ||
+            attachedHandbookContent != articleContent ||
+            attachedHandbookRecipeKeys.Count != recipes.Count ||
+            handbookActionRows.Count != recipes.Count)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < recipes.Count; i++)
+        {
+            HandbookRecipeActionRow row = handbookActionRows[i];
+            if (attachedHandbookRecipeKeys[i] != recipes[i].Key ||
+                row.Heading != recipeHeadings[i] ||
+                row.ActionRow.parent != row.Heading.parent)
+            {
+                return false;
+            }
+        }
 
         return true;
+    }
+
+    private void UpdateHandbookActionButtons()
+    {
+        for (int i = 0; i < handbookActionRows.Count; i++)
+        {
+            HandbookRecipeActionRow row = handbookActionRows[i];
+            int pinnedCount = GetPinnedCount(row.Recipe.Key);
+            row.PinButton.SetEnabled(pinnedCount < int.MaxValue);
+            row.UnpinButton.SetEnabled(pinnedCount > 0);
+        }
+    }
+
+    private void DetachHandbookActions()
+    {
+        for (int i = 0; i < handbookActionRows.Count; i++)
+        {
+            handbookActionRows[i].ActionRow.RemoveFromHierarchy();
+        }
+
+        attachedHandbookPanel = null;
+        attachedHandbookContent = null;
+        handbookActionRows.Clear();
+        attachedHandbookRecipeKeys.Clear();
+    }
+
+    private void DetachCraftingButton()
+    {
+        if (pinButton != null)
+        {
+            pinButton.clicked -= OnPinButtonClicked;
+            pinButton.RemoveFromHierarchy();
+        }
+
+        if (unpinButton != null)
+        {
+            unpinButton.clicked -= OnUnpinButtonClicked;
+            unpinButton.RemoveFromHierarchy();
+        }
+
+        pinButton = null;
+        unpinButton = null;
+        craftingUnpinVisible = false;
+        attachedCraftingRoot = null;
+        attachedCraftingButtonParent = null;
+        attachedHandbookButton = null;
     }
 
     private static bool TryGetVisibleMissionBounds(VisualElement missionStack, out Rect bounds)
@@ -261,7 +1120,7 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
         return null;
     }
 
-    private VisualElement CreatePanel(CraftData recipe, ResearchIconAtlas atlas)
+    private VisualElement CreatePanel(ResearchIconAtlas atlas)
     {
         ingredientProgressRows.Clear();
         var panel = new VisualElement
@@ -271,71 +1130,131 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
         };
         panel.style.position = Position.Absolute;
         panel.style.flexDirection = FlexDirection.Column;
-        panel.style.paddingLeft = 10f;
-        panel.style.paddingRight = 10f;
-        panel.style.paddingTop = 8f;
-        panel.style.paddingBottom = 8f;
+        panel.style.paddingLeft = 8f;
+        panel.style.paddingRight = 8f;
+        panel.style.paddingTop = 6f;
+        panel.style.paddingBottom = 6f;
         panel.style.backgroundColor = new Color(0.04f, 0.07f, 0.1f, 0.94f);
 
-        var heading = new Label("Pinned Recipes")
+        var recipeList = new ScrollView(ScrollViewMode.Vertical)
+        {
+            name = PanelName + "-recipe-list"
+        };
+        recipeList.verticalScrollerVisibility = ScrollerVisibility.Hidden;
+        recipeList.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+        recipeList.style.maxHeight = PinnedRecipeListMaximumHeight;
+        recipeList.style.flexShrink = 1f;
+        panel.Add(recipeList);
+
+        if (pinnedRecipes.Count == 0)
+        {
+            var emptyMessage = new Label("No recipes pinned.")
+            {
+                pickingMode = PickingMode.Ignore
+            };
+            emptyMessage.style.fontSize = 12f;
+            emptyMessage.style.color = new Color(0.72f, 0.78f, 0.83f, 1f);
+            recipeList.Add(emptyMessage);
+            return panel;
+        }
+
+        for (int i = 0; i < pinnedRecipes.Count; i++)
+        {
+            PinnedRecipeEntry pinnedRecipe = pinnedRecipes[i];
+            if (pinnedRecipe == null || pinnedRecipe.Recipe == null)
+            {
+                Debug.LogWarning("[Pinned Recipes] A pinned recipe is unavailable.");
+                continue;
+            }
+
+            if (i > 0)
+            {
+                var separator = new VisualElement
+                {
+                    pickingMode = PickingMode.Ignore
+                };
+                separator.style.height = 1f;
+                separator.style.marginTop = 5f;
+                separator.style.marginBottom = 5f;
+                separator.style.backgroundColor = new Color(0.46f, 0.56f, 0.64f, 0.7f);
+                recipeList.Add(separator);
+            }
+
+            AddPinnedRecipeCard(recipeList, pinnedRecipe, atlas);
+        }
+
+        return panel;
+    }
+
+    private void AddPinnedRecipeCard(
+        VisualElement recipeList,
+        PinnedRecipeEntry pinnedRecipe,
+        ResearchIconAtlas atlas)
+    {
+        CraftData recipe = pinnedRecipe.Recipe;
+        var outputRow = new VisualElement
         {
             pickingMode = PickingMode.Ignore
         };
-        heading.style.fontSize = 13f;
-        heading.style.color = new Color(0.76f, 0.84f, 0.9f, 1f);
-        heading.style.marginBottom = 6f;
-        panel.Add(heading);
-
-        var outputRow = new VisualElement
-        {
-            pickingMode = PickingMode.Ignore,
-            name = PanelName + "-output"
-        };
         outputRow.style.flexDirection = FlexDirection.Row;
         outputRow.style.alignItems = Align.Center;
-        outputRow.style.marginBottom = 6f;
+        outputRow.style.marginBottom = 4f;
         outputRow.Add(CreateItemIcon(
             atlas,
             CraftData.GetIconName(recipe),
             CraftData.GetIconColor(recipe),
-            42f));
+            38f));
 
         var outputName = new Label(CraftData.GetName(recipe))
         {
             pickingMode = PickingMode.Ignore
         };
-        outputName.style.fontSize = 17f;
+        outputName.style.fontSize = 16f;
         outputName.style.color = Color.white;
         outputName.style.marginLeft = 9f;
+        outputName.style.flexGrow = 1f;
+        outputName.style.flexShrink = 1f;
         outputRow.Add(outputName);
-        panel.Add(outputRow);
+
+        var pinCountLabel = new Label(
+            pinnedRecipe.Count > 1 ? "x" + pinnedRecipe.Count : string.Empty)
+        {
+            pickingMode = PickingMode.Ignore
+        };
+        pinCountLabel.style.display = pinnedRecipe.Count > 1
+            ? DisplayStyle.Flex
+            : DisplayStyle.None;
+        pinCountLabel.style.fontSize = 12f;
+        pinCountLabel.style.color = new Color(0.76f, 0.84f, 0.9f, 1f);
+        pinCountLabel.style.marginLeft = 4f;
+        pinCountLabel.style.flexShrink = 0f;
+        outputRow.Add(pinCountLabel);
+        recipeList.Add(outputRow);
 
         var divider = new VisualElement
         {
             pickingMode = PickingMode.Ignore
         };
         divider.style.height = 1f;
-        divider.style.marginBottom = 5f;
+        divider.style.marginBottom = 3f;
         divider.style.backgroundColor = new Color(0.46f, 0.56f, 0.64f, 0.7f);
-        panel.Add(divider);
-
-        var componentsHeading = new Label("Components")
-        {
-            pickingMode = PickingMode.Ignore
-        };
-        componentsHeading.style.fontSize = 12f;
-        componentsHeading.style.color = new Color(0.86f, 0.89f, 0.92f, 1f);
-        componentsHeading.style.marginBottom = 2f;
-        panel.Add(componentsHeading);
+        recipeList.Add(divider);
 
         if (recipe.Costs == null || recipe.Costs.Count == 0)
         {
-            Debug.LogWarning("[Pinned Recipes] The Logistics Hopper recipe has no handbook components.");
-            panel.Add(new Label("No components listed."));
-            return panel;
+            Debug.LogWarning("[Pinned Recipes] Recipe " + recipe.Key + " has no handbook components.");
+            recipeList.Add(new Label("No components listed."));
+            return;
         }
 
-        List<IngredientProgressRow> recipeIngredients = BuildIngredientProgressRows(recipe);
+        List<IngredientProgressRow> recipeIngredients =
+            BuildIngredientProgressRows(recipe, pinnedRecipe.Count);
+        if (recipeIngredients.Count == 0)
+        {
+            recipeList.Add(new Label("No components listed."));
+            return;
+        }
+
         for (int i = 0; i < recipeIngredients.Count; i++)
         {
             IngredientProgressRow ingredient = recipeIngredients[i];
@@ -344,7 +1263,7 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
                 pickingMode = PickingMode.Ignore
             };
             componentRow.style.flexDirection = FlexDirection.Column;
-            componentRow.style.marginTop = 3f;
+            componentRow.style.marginTop = 2f;
 
             var componentDetails = new VisualElement
             {
@@ -362,7 +1281,7 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
             {
                 pickingMode = PickingMode.Ignore
             };
-            componentName.style.fontSize = 13f;
+            componentName.style.fontSize = 12f;
             componentName.style.color = new Color(0.9f, 0.92f, 0.94f, 1f);
             componentName.style.marginLeft = 8f;
             componentName.style.flexGrow = 1f;
@@ -386,7 +1305,7 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
                 pickingMode = PickingMode.Ignore
             };
             progressTrack.style.marginLeft = 36f;
-            progressTrack.style.marginTop = 2f;
+            progressTrack.style.marginTop = 1f;
             progressTrack.style.height = 4f;
             progressTrack.style.flexShrink = 0f;
             progressTrack.style.backgroundColor = new Color(0.24f, 0.29f, 0.34f, 1f);
@@ -401,18 +1320,18 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
             progressTrack.Add(progressFill);
             componentRow.Add(progressTrack);
 
-            panel.Add(componentRow);
+            recipeList.Add(componentRow);
 
             ingredient.CountLabel = countLabel;
             ingredient.ProgressTrack = progressTrack;
             ingredient.ProgressFill = progressFill;
             ingredientProgressRows.Add(ingredient);
         }
-
-        return panel;
     }
 
-    private static List<IngredientProgressRow> BuildIngredientProgressRows(CraftData recipe)
+    private static List<IngredientProgressRow> BuildIngredientProgressRows(
+        CraftData recipe,
+        int pinCount)
     {
         var rows = new List<IngredientProgressRow>();
         if (recipe.Costs == null)
@@ -454,7 +1373,8 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
                 rows.Add(row);
             }
 
-            row.Required += cost.Amount;
+            ulong scaledAmount = ScaleRequiredAmount((ulong)cost.Amount, pinCount);
+            row.Required = AddRequiredAmount(row.Required, scaledAmount);
             if (!row.HasInventoryType)
             {
                 Debug.LogWarning(
@@ -464,6 +1384,26 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
         }
 
         return rows;
+    }
+
+    private static ulong ScaleRequiredAmount(ulong amount, int pinCount)
+    {
+        if (amount == 0 || pinCount <= 0)
+        {
+            return 0;
+        }
+
+        ulong multiplier = (ulong)pinCount;
+        return amount > ulong.MaxValue / multiplier
+            ? ulong.MaxValue
+            : amount * multiplier;
+    }
+
+    private static ulong AddRequiredAmount(ulong current, ulong amount)
+    {
+        return current > ulong.MaxValue - amount
+            ? ulong.MaxValue
+            : current + amount;
     }
 
     private static bool MatchesIngredient(IngredientProgressRow row, CraftCost cost)
@@ -571,6 +1511,8 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
 
     private void OnDestroy()
     {
+        DetachCraftingButton();
+        DetachHandbookActions();
         DetachPanel();
     }
 
@@ -582,7 +1524,6 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
         }
 
         panel = null;
-        panelRecipe = null;
         panelIconAtlas = null;
         attachedRoot = null;
         attachedMissionStack = null;
@@ -611,6 +1552,41 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
             ItemType = cost.ItemType;
             CubeType = cost.CubeType;
             CubeValue = cost.CubeValue;
+        }
+    }
+
+    private sealed class PinnedRecipeEntry
+    {
+        public readonly CraftData Recipe;
+        public int Count;
+
+        public PinnedRecipeEntry(CraftData recipe)
+        {
+            Recipe = recipe;
+            Count = 1;
+        }
+    }
+
+    private sealed class HandbookRecipeActionRow
+    {
+        public readonly CraftData Recipe;
+        public readonly Label Heading;
+        public readonly VisualElement ActionRow;
+        public readonly Button PinButton;
+        public readonly Button UnpinButton;
+
+        public HandbookRecipeActionRow(
+            CraftData recipe,
+            Label heading,
+            VisualElement actionRow,
+            Button pinButton,
+            Button unpinButton)
+        {
+            Recipe = recipe;
+            Heading = heading;
+            ActionRow = actionRow;
+            PinButton = pinButton;
+            UnpinButton = unpinButton;
         }
     }
 }

@@ -2,16 +2,17 @@
 
 ## Status
 
-A buildable visual-only chapter-list prototype and versioned mod package now exist in
-[`../mods/pinned-recipes`](../mods/pinned-recipes) and its sibling
-[`../mods/pinned-recipes-plugin`](../mods/pinned-recipes-plugin). The plugin
-shows one Logistics Hopper recipe preview; it does not yet pin recipes. The
-user confirmed the bounds-based panel is visible and looks good in-game. The
-current build adds local-player inventory counts and progress bars; their
-accuracy and refresh behavior still need manual verification. The assistant
-has not launched or controlled the game. The package is exposed through a
-directory symlink named `MaddoScientisto.PinnedRecipes`; its files remain in
-the workspace.
+A buildable visual-only chapter-list prototype and versioned mod package exist
+in [`../mods/pinned-recipes`](../mods/pinned-recipes) and its sibling
+[`../mods/pinned-recipes-plugin`](../mods/pinned-recipes-plugin). The user
+confirmed the HUD panel and inventory display work in-game. The last checked
+`Player.log` showed pin actions and normal shutdown without a
+`NullReferenceException` or `ManufacturingPlantView.Caption` error. Pins remain
+in memory only. This build adds recipe pin counts and Toolkit Handbook actions;
+those additions still need the user's manual test. The assistant has not
+launched or controlled the game. The package is exposed through the existing
+`MaddoScientisto.PinnedRecipes` directory symlink; its files remain in the
+workspace. The current plugin build succeeds with zero warnings and errors.
 
 ## Verdict
 
@@ -21,39 +22,43 @@ manufacturing recipe view, but the native mod API does not expose them as
 extension points. The difficult part is adding buttons to three different
 presentations and keeping them attached when those views rebuild.
 
-The recommended route is a native `FortressCraftMod` plugin for the pin
-service and HUD, plus narrowly scoped reflection-based UI injection and, only
-if needed, managed method patches for the recipe buttons. Recipe resolution
-and inventory counts are high-confidence; the UI work is unsupported and
-version-sensitive. The handbook adapter is the highest-risk surface. Prove a
-HUD panel and one toggle button in-game before implementing all adapters.
+The implementation uses a native `FortressCraftMod` plugin for the pin list
+and HUD, plus narrowly scoped reflection-based UI injection for the shared
+crafting Toolkit button. Both Self-Craft and manufacturing-plant entry points
+use that Toolkit in the installed build. Unrelated or legacy-only crafter
+panels have not yet been identified or verified.
 
 ## Intended behavior
 
 - Add a pin/unpin action beside the existing handbook/help action for a recipe
   in self-crafting, manufacturing-plant crafting, and handbook recipe details.
+- Keep `Pin +1` available for an already-pinned recipe; `Unpin` removes one
+  pin, and removes the recipe from the list when its count reaches zero.
+- Show `xN` beside a pinned recipe heading when its count is greater than one,
+  and multiply ingredient requirements and progress by that count.
+- Add `Pin +1` and `Unpin` controls to Toolkit Handbook material pages for each
+  recipe that produces the displayed item.
 - Show pinned recipes in a HUD panel with their ingredients and current
-  player-inventory counts, such as `owned / required for one craft`.
+  player-inventory counts, such as `owned / total required for pinned crafts`.
 - Keep recipe identity separate from output identity. Store the recipe's
   `CraftData.Key`, so two recipes that produce the same item remain distinct.
 - Treat pins and counts as UI state only. The panel must not craft, reserve, or
   move items, and should not count a plant's buffers as player inventory unless
   that is deliberately added as a separate source.
 
-Whether pins persist across worlds or game restarts, whether suit inventory
-counts, and how many recipes may be pinned are product decisions to settle
-before implementation.
+Whether pins persist across worlds or game restarts and whether suit inventory
+counts are included remain product decisions. The current pin list is not
+persisted. Counts use a 32-bit integer and stop incrementing at its maximum.
 
 ## Assembly evidence and compatibility
 
 Rechecked 2026-12-20. The installed `Assembly-CSharp.dll` has SHA-256
-`37f5110c95673b526180557b2681f750f15976623d5b699c086dbc54f64ff9fa` and MVID
-`ea704dca-cc2c-479b-822a-9ab5e8868cb4`. REA inspected it statically; static
-inspection does not prove runtime behavior. The plugin base and HUD attachment
-details below were checked against this build. Recipe-surface and handbook
-findings were recorded against an earlier assembly and must be rechecked
-before those adapters are implemented. The current identity also differs from
-the one recorded in the [general Phoenix modding guide](./fortresscraft-phoenix-modding.md).
+`eae7990a0eeafe98f19573774414069b193fcaf4aebbf77af7cb484baf4f9cde` and MVID
+`ded6e19e-bf23-494d-ab51-8e8fb98fded8`. REA inspected it statically; static
+inspection does not prove runtime behavior. The plugin base, HUD attachment,
+and manufacturing Toolkit call path below were checked against this build.
+The current identity also differs from the one recorded in the [general
+Phoenix modding guide](./fortresscraft-phoenix-modding.md).
 
 ### Chapter mission-list prototype
 
@@ -67,25 +72,41 @@ using the full-screen parent as a layout sibling. The earlier full-width
 sibling attempt was reported misplaced by the user; the user confirmed that
 the current bounds-based panel is visible and looks good.
 
-The card previews recipe `hopperlog`: Logistics Hopper, with 2 Copper Bars and
-2 Tin Bars. It looks up that exact recipe key in recipe set ID `Manufacturer`
-(display name `Manufacturing Plant`). Static inspection showed
-`CraftData.GetRecipeByName` compares `CraftedName`, not the recipe key.
-`CraftData.LoadEntries` indexes the recipe collection by `RecipeSet.Id`, not
-its display name; the previous two builds therefore failed to resolve the
-preview recipe. The current build uses the set ID. Names, icon keys, and tints
-come from Phoenix's `CraftData` helpers; icons use `ResearchIconAtlas.Resolve`,
-the atlas path used by the handbook. An unavailable atlas logs a warning but
-does not hide the card's text. The panel remains informational only: it does
-not add a mission, alter chapter progress, or persist pins. The user has
-verified that the panel is visible and looks good; the new inventory counts and
-progress bars still need manual verification.
+The panel displays pinned recipes in insertion order, with an empty state
+when no recipes are pinned and a bounded vertical scroll view for multiple
+entries. Its vertical and horizontal scrollers are hidden while scroll input
+remains available. The `Pinned Recipes` and `Components` headings have been
+removed and card spacing tightened. Each entry uses `CraftData` helpers for
+the output and ingredient names, icons, and tints; duplicate costs are grouped
+before displaying normal player-inventory counts and progress. The crafting
+adapter reads the active
+`ManufacturingRecipeDisplay.Key` and resolves it through the private
+`CraftingPanelLabel.manufacturingSources` dictionary. Self-Craft and
+`ShowManufacturingPlant()` both use `ShowToolkitManufacturing()` in the
+installed assembly, so the adapter now handles either mode and does not gate
+on `mSelectedPlant`. It obtains the Handbook `Button` from the view's private
+`ManufacturingPlantView.handbook` field; the previous name-based search
+reported in `Player.log` did not find it. The injected `Pin +1` and `Unpin` buttons are absolute-positioned overlays
+outside `ManufacturingPlantView.Root`,
+anchored to the Handbook button's measured world bounds transformed into the
+overlay host's local coordinates. It does not add
+children to the manufacturing view or move the game-owned Handbook control.
+Its fill, border, radius, and text color are styled explicitly because copying
+the Handbook button's resolved appearance rendered as plain text. Earlier
+injections were followed by repeated `ManufacturingPlantView.Caption`
+null references during Toolkit updates. The user later confirmed that the
+overlay button worked; the latest checked log contained no such errors. The
+adapter tracks the view/root identity to avoid duplicate buttons after a
+rebuild. `Pin +1` increments the recipe count, and `Unpin` decrements it.
+Other crafter panels are covered only if they use this shared Toolkit. A pin
+stores one ordered entry per recipe key with a count. The panel remains
+informational only: it does not add a mission, alter chapter progress, or
+persist pins. The earlier static Logistics Hopper preview is no longer
+hard-coded.
 
-The project builds against the current Phoenix managed assemblies and writes
-the plugin DLL into the versioned package. The set-ID correction build
-succeeded with zero warnings and errors, and the DLL is exposed through the
-existing local Mods directory symlink. The corrected recipe lookup, placement,
-and preview have not yet been tested in-game.
+The user has verified panel placement, inventory display, and the previous
+crafting button build. The new count behavior and Handbook controls require
+manual verification.
 
 ### Plugin route and API boundary
 
@@ -102,32 +123,37 @@ and preview have not yet been tested in-game.
 
 ### Recipe selection surfaces
 
-- `CraftingPanelLabel` drives both `ShowSelfCrafting()` and
-  `ShowManufacturingPlant()`. Its `ButtonClicked(string)` handler and current
-  recipe-selection state are likely integration points for the legacy
-  crafting panel.
-- `CraftingPanelButtonScript.OnClick()` sends the clicked object's name to
-  `CraftingPanelLabel.ButtonClicked`. `CraftPanel_DoHelp.OnPress()` opens
-  crafting help. This suggests a legacy button can be positioned alongside
-  the existing help action, but the prefab hierarchy, selected-recipe
-  contract, and button lifecycle still need an in-game prototype.
-- The manufacturing Toolkit path uses `ManufacturingToolkitSurface` and
-  `ManufacturingPlantView`. Its recipe actions include `Help` and `Reminder`.
-  The current `Reminder` callback adds a 300-second mission reminder; it is
-  not persistent recipe pinning and should not be silently repurposed.
-  Recipe rows retain their `ManufacturingRecipeDisplay` in `userData`, and
-  the existing `handbook-action` is wired to `Help` for the selected recipe.
-  Add a separate control beside it and resolve the selected `CraftData`; do
-  not repurpose `Reminder`.
-- Handbook recipe rendering goes through `HandbookManager.DisplayRecipe(CraftData, ...)`;
-  `HandbookPanelScript` also has a Toolkit path. Its current recipe selection
-  is represented by `mSelectedRecipes`, but the exact relationship between
-  that list and each rendered recipe must be verified before wiring a button.
-  `RenderToolkitArticle` rebuilds the article, while
-  `HandbookArticleRenderer` exposes a `Handbook.LinkTarget` callback rather
-  than a general action callback. Add a dedicated pin control after render or
-  capture the recipe at article construction; do not encode pinning as a
-  fake handbook navigation link.
+- `CraftingPanelLabel` routes both `ShowSelfCrafting()` and
+  `ShowManufacturingPlant()` through `ShowToolkitManufacturing()`. The adapter
+  reads the non-public `ToolkitPointerRoot` getter and the private
+  `manufacturingSurface` and `manufacturingSources` fields through reflection,
+  then maps the selected `ManufacturingPlantView.Selected` display key back
+  to its `CraftData`.
+- The shared adapter gets the Handbook control from the private
+  `ManufacturingPlantView.handbook` field and inserts the pin button before
+  it. It no longer limits itself to Self-Craft. It does not patch the older
+  `CraftingPanelButtonScript`/NGUI path; any crafter that bypasses the shared
+  Toolkit still needs its own adapter.
+- The Toolkit recipe actions include `Help` and `Reminder`; the current
+  `Reminder` callback adds a 300-second mission reminder. Do not repurpose it.
+  The existing Handbook action is left unchanged.
+- Toolkit material articles are built by `HandbookPanelScript.BuildToolkitArticle`,
+  which passes the selected `ToolkitTopic.Key` to
+  `HandbookManager.MaterialRecipePages`. That method reads `CraftData.CraftedKey`;
+  the plugin enumerates matching recipes in `mRecipesForSet` order, then retains
+  any matching recipes from `maCraftData` that were not in that dictionary.
+  `MaterialRecipePages` wraps each recipe in its own `Handbook.Page` and inserts
+  an overview page at index 0; `HandbookArticleRenderer.Render` creates one
+  `hb-section` per page. The plugin adds each button pair beside the matching
+  page's `Manufacturer` heading, falling back to that page's first document
+  heading for other recipe types. `mSelectedRecipes` belongs to the
+  research-entry path and is not the material-page recipe mapping. The article
+  renderer's `Handbook.LinkTarget` remains a navigation callback, not a general
+  action callback, so pinning is implemented with dedicated buttons after
+  render. The page mapping was checked against the installed assembly with REA
+  (`ev_0b63dcfc2d578f0cf10583b7a6ec6b22f1005a97ee7cd5ad3e62e72111fa9c61`,
+  `ev_abb5917cf6bba3731b12e755826acd8689679c2287a9b933a61e903f508a0858`);
+  placement still needs manual verification.
 - The chapter mission list is separate from the top HUD document.
   `MissionManager.EnsureMissionStatusSurface` creates `Mission Status
   (Toolkit)`, and `BindMissionStatusTree` finds `mission-stack` and binds a
@@ -182,17 +208,23 @@ rather than assuming a single injected button will cover every view.
 
 ### V1 behavior contract
 
-- A recipe is pinned or unpinned from self-crafting, a manufacturing plant, or
-  the handbook. The same recipe has the same state on all three surfaces.
+- A recipe's count is increased or decreased from self-crafting, a
+  manufacturing plant, or a Toolkit Handbook material page. The same recipe
+  has the same state on all surfaces.
+- The current prototype handles Self-Craft and manufacturing-plant modes that
+  use the shared Toolkit, and Toolkit Handbook material pages. Pins are held in
+  memory and are not persisted. Legacy-only Handbook and crafter panels remain
+  future work.
 - The HUD panel shows each pinned recipe's name/output icon and its ingredient
-  rows, with `owned / required per craft` counts and a progress bar showing
-  `min(owned / required, 1)`.
+  rows, with `owned / (required per craft * pin count)` counts and a progress
+  bar showing `min(owned / total required, 1)`. It shows `xN` beside recipe
+  names for counts greater than one.
 - Counts come from the local player's normal inventory only. They are
   informational; pinning does not reserve, move, or consume materials.
 - Keep unavailable or newly locked recipe keys in the pinned list. Render a
   clear unavailable/locked state and allow the user to unpin them; never
   silently discard entries during resolution.
-- Use a scrollable panel with no v1 pin-count cap. Preserve pin order.
+- Use a scrollable panel with one row per recipe key. Preserve insertion order.
 - Treat the feature as client-local. Do not change server recipes, crafting,
   machine buffers, or network state. Multiplayer compatibility still needs
   manual testing.
@@ -244,9 +276,10 @@ rather than assuming a single injected button will cover every view.
   `handbook-action`. Preserve `Help` and the existing 300-second `Reminder`.
   Rebind the action when selection changes and ensure row recycling does not
   leave a stale recipe target.
-- For self-crafting, place a separate NGUI button beside the help control and
-  route its callback to the selected recipe key, not to an output item ID.
-  The legacy panel and fallback path need their own attach/detach handling.
+- Self-Craft and manufacturing-plant modes use the shared Toolkit adapter.
+  Add a separate NGUI adapter only for a crafter that demonstrably uses the
+  legacy panel, and route it to the selected recipe key rather than an output
+  item ID.
 - For the handbook, prototype the active Toolkit article first. Verify whether
   `mSelectedRecipes` identifies the recipes represented by the rendered
   article. If there is exactly one active recipe, add one button; if there are
@@ -329,36 +362,37 @@ must recover when the built-in document tree is rebound.
 
 ## Next steps
 
-1. Manually verify plugin loading, any security confirmation, the Logistics
-   Hopper card's placement below the chapter mission rows, its item/component
-   icons and labels, and reattachment after the mission UI rebuilds. Check the
-   game log if the panel does not appear or is misplaced.
-2. Confirm the recommended v1 defaults below before adding recipe behavior.
-3. Recheck the installed assembly and the recipe/handbook paths before
-   implementing the ordered pin service, resolver, inventory reader, and
-   individual surface adapters.
-4. Add client-local persistence and unavailable-recipe handling; test only
-   through the user's manual game run.
+1. Manually verify `Pin +1` stays visible and increments `x1` to `x2`; confirm
+   the Unpin action decrements the count and removes the row at zero. Check the
+   multiplied component totals and progress bar.
+2. Open a Toolkit Handbook material page with recipes. Verify each pair of
+   controls appears beside its matching recipe section (including an item with
+   multiple recipes), that Pin +1/Unpin changes the same HUD entries, and that
+   a page without recipes has no added controls. Confirm Handbook and Reminder
+   still work.
+3. Verify long recipe lists have no visible scrollbar, the two headings are
+   absent, and the crafting controls remain correctly positioned after
+   changing recipes and rebuilding the Toolkit.
+4. If another crafter uses a different UI, identify that specific screen and
+   add a dedicated adapter rather than assuming it shares this Toolkit.
 
 ## Open questions and verification gaps
 
-- **Recommended defaults, pending user confirmation:** client-local
-  persistence; player inventory only (exclude suit and machine buffers);
-  unlimited pins in a scroll view; preserve locked/missing pins as
-  unavailable; client-only state in multiplayer.
-- Does the active handbook article's `mSelectedRecipes` list identify exactly
-  the recipe sections that need individual pin buttons?
+- Client-local persistence and locked/missing-recipe presentation remain
+  future decisions. The current prototype reads only normal player inventory
+  (not suit or machine buffers).
 - Do the measured mission-row bounds keep the card below the visible list
   across changes in mission count, UI scaling, and document rebuilds?
 - Can pinned recipes be represented as real chapter missions without
   interfering with existing mission or chapter progression?
-- Do all targeted game modes use the modern handbook, or must the legacy
-  NGUI handbook also be supported?
-- Runtime plugin loading, security confirmation, the bounds-based mission-list
-  placement, corrected recipe lookup, recipe icons, mission UI rebuild
-  recovery, multiplayer behavior, and persistence have not been verified for
-  the current build. The latest log confirms plugin registration for the
-  previous build; the user must perform the in-game checks after updating.
+- The user has confirmed runtime loading, panel placement, and inventory
+  counts in earlier builds. The updated pin-count and Handbook actions still
+  need manual verification. Crafter screens that bypass the shared Toolkit,
+  legacy Handbook support, multiplayer behavior, and persistence are not
+  implemented or verified.
+- Future behavior requested: automatically decrement a recipe's pin count
+  when its crafted item is retrieved from a crafter. This is a note for later,
+  not part of the current implementation.
 
 ## Research sources
 
