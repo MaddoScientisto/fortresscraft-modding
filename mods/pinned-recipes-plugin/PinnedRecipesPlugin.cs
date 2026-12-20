@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -17,6 +18,8 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
     private VisualElement panel;
     private CraftData panelRecipe;
     private ResearchIconAtlas panelIconAtlas;
+    private readonly List<IngredientProgressRow> ingredientProgressRows =
+        new List<IngredientProgressRow>();
     private CraftData previewRecipe;
     private ResearchIconAtlas iconAtlas;
     private float scanCountdown;
@@ -24,6 +27,7 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
     private bool waitingForMissionRowsLogged;
     private bool waitingForPreviewRecipeLogged;
     private bool waitingForIconAtlasLogged;
+    private bool waitingForInventoryLogged;
 
     public override ModRegistrationData Register()
     {
@@ -124,6 +128,7 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
 
         panel.style.display = DisplayStyle.Flex;
         PositionPanel(root, panel, missionBounds);
+        RefreshIngredientProgress();
     }
 
     private bool TryLoadPreviewData()
@@ -256,8 +261,9 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
         return null;
     }
 
-    private static VisualElement CreatePanel(CraftData recipe, ResearchIconAtlas atlas)
+    private VisualElement CreatePanel(CraftData recipe, ResearchIconAtlas atlas)
     {
+        ingredientProgressRows.Clear();
         var panel = new VisualElement
         {
             name = PanelName,
@@ -329,35 +335,200 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
             return panel;
         }
 
-        for (int i = 0; i < recipe.Costs.Count; i++)
+        List<IngredientProgressRow> recipeIngredients = BuildIngredientProgressRows(recipe);
+        for (int i = 0; i < recipeIngredients.Count; i++)
         {
-            CraftCost cost = recipe.Costs[i];
+            IngredientProgressRow ingredient = recipeIngredients[i];
             var componentRow = new VisualElement
             {
                 pickingMode = PickingMode.Ignore
             };
-            componentRow.style.flexDirection = FlexDirection.Row;
-            componentRow.style.alignItems = Align.Center;
+            componentRow.style.flexDirection = FlexDirection.Column;
             componentRow.style.marginTop = 3f;
-            componentRow.Add(CreateItemIcon(
+
+            var componentDetails = new VisualElement
+            {
+                pickingMode = PickingMode.Ignore
+            };
+            componentDetails.style.flexDirection = FlexDirection.Row;
+            componentDetails.style.alignItems = Align.Center;
+            componentDetails.Add(CreateItemIcon(
                 atlas,
-                CraftData.GetIconName(cost),
-                CraftData.GetIconColor(cost),
+                CraftData.GetIconName(ingredient.Cost),
+                CraftData.GetIconColor(ingredient.Cost),
                 28f));
 
-            var componentName = new Label(
-                cost.Amount + " x " + CraftData.GetName(cost))
+            var componentName = new Label(CraftData.GetName(ingredient.Cost))
             {
                 pickingMode = PickingMode.Ignore
             };
             componentName.style.fontSize = 13f;
             componentName.style.color = new Color(0.9f, 0.92f, 0.94f, 1f);
             componentName.style.marginLeft = 8f;
-            componentRow.Add(componentName);
+            componentName.style.flexGrow = 1f;
+            componentName.style.flexShrink = 1f;
+            componentDetails.Add(componentName);
+
+            var countLabel = new Label("N/A/" + ingredient.Required)
+            {
+                pickingMode = PickingMode.Ignore
+            };
+            countLabel.style.fontSize = 12f;
+            countLabel.style.minWidth = 58f;
+            countLabel.style.flexShrink = 0f;
+            countLabel.style.color = new Color(0.76f, 0.84f, 0.9f, 1f);
+            countLabel.style.unityTextAlign = TextAnchor.MiddleRight;
+            componentDetails.Add(countLabel);
+            componentRow.Add(componentDetails);
+
+            var progressTrack = new VisualElement
+            {
+                pickingMode = PickingMode.Ignore
+            };
+            progressTrack.style.marginLeft = 36f;
+            progressTrack.style.marginTop = 2f;
+            progressTrack.style.height = 4f;
+            progressTrack.style.flexShrink = 0f;
+            progressTrack.style.backgroundColor = new Color(0.24f, 0.29f, 0.34f, 1f);
+
+            var progressFill = new VisualElement
+            {
+                pickingMode = PickingMode.Ignore
+            };
+            progressFill.style.width = new Length(0f, LengthUnit.Percent);
+            progressFill.style.height = new Length(100f, LengthUnit.Percent);
+            progressFill.style.backgroundColor = new Color(0.32f, 0.76f, 0.43f, 1f);
+            progressTrack.Add(progressFill);
+            componentRow.Add(progressTrack);
+
             panel.Add(componentRow);
+
+            ingredient.CountLabel = countLabel;
+            ingredient.ProgressTrack = progressTrack;
+            ingredient.ProgressFill = progressFill;
+            ingredientProgressRows.Add(ingredient);
         }
 
         return panel;
+    }
+
+    private static List<IngredientProgressRow> BuildIngredientProgressRows(CraftData recipe)
+    {
+        var rows = new List<IngredientProgressRow>();
+        if (recipe.Costs == null)
+        {
+            return rows;
+        }
+
+        for (int i = 0; i < recipe.Costs.Count; i++)
+        {
+            CraftCost cost = recipe.Costs[i];
+            if (cost == null)
+            {
+                Debug.LogWarning("[Pinned Recipes] The recipe contains a null component; it was omitted.");
+                continue;
+            }
+
+            if (cost.Amount == 0)
+            {
+                continue;
+            }
+
+            bool hasInventoryType = cost.CubeType > 0 || cost.ItemType != -1;
+            IngredientProgressRow row = null;
+            if (hasInventoryType)
+            {
+                for (int rowIndex = 0; rowIndex < rows.Count; rowIndex++)
+                {
+                    if (MatchesIngredient(rows[rowIndex], cost))
+                    {
+                        row = rows[rowIndex];
+                        break;
+                    }
+                }
+            }
+
+            if (row == null)
+            {
+                row = new IngredientProgressRow(cost);
+                rows.Add(row);
+            }
+
+            row.Required += cost.Amount;
+            if (!row.HasInventoryType)
+            {
+                Debug.LogWarning(
+                    "[Pinned Recipes] Recipe " + recipe.Key +
+                    " contains a component without an item or cube type; its count is unavailable.");
+            }
+        }
+
+        return rows;
+    }
+
+    private static bool MatchesIngredient(IngredientProgressRow row, CraftCost cost)
+    {
+        bool isCube = cost.CubeType > 0;
+        if (row.IsCube != isCube)
+        {
+            return false;
+        }
+
+        return isCube
+            ? row.CubeType == cost.CubeType && row.CubeValue == cost.CubeValue
+            : row.ItemType == cost.ItemType;
+    }
+
+    private void RefreshIngredientProgress()
+    {
+        Player localPlayer = WorldScript.mLocalPlayer;
+        PlayerInventory inventory = localPlayer == null ? null : localPlayer.mInventory;
+        if (inventory == null || inventory.maItemInventory == null)
+        {
+            if (!waitingForInventoryLogged)
+            {
+                Debug.LogWarning(
+                    "[Pinned Recipes] The local player's inventory is unavailable; ingredient counts are not shown.");
+                waitingForInventoryLogged = true;
+            }
+
+            for (int i = 0; i < ingredientProgressRows.Count; i++)
+            {
+                SetIngredientUnavailable(ingredientProgressRows[i]);
+            }
+
+            return;
+        }
+
+        waitingForInventoryLogged = false;
+        for (int i = 0; i < ingredientProgressRows.Count; i++)
+        {
+            IngredientProgressRow ingredient = ingredientProgressRows[i];
+            if (!ingredient.HasInventoryType)
+            {
+                SetIngredientUnavailable(ingredient);
+                continue;
+            }
+
+            int owned = ingredient.IsCube
+                ? inventory.GetCubeTypeCountValue(ingredient.CubeType, ingredient.CubeValue)
+                : inventory.GetItemCount(ingredient.ItemType);
+            ingredient.CountLabel.text = owned + "/" + ingredient.Required;
+            ingredient.ProgressTrack.style.display = DisplayStyle.Flex;
+
+            float progress = ingredient.Required == 0
+                ? 0f
+                : Mathf.Clamp01(owned / (float)ingredient.Required);
+            ingredient.ProgressFill.style.width =
+                new Length(progress * 100f, LengthUnit.Percent);
+        }
+    }
+
+    private static void SetIngredientUnavailable(IngredientProgressRow ingredient)
+    {
+        ingredient.CountLabel.text = "N/A/" + ingredient.Required;
+        ingredient.ProgressTrack.style.display = DisplayStyle.None;
+        ingredient.ProgressFill.style.width = new Length(0f, LengthUnit.Percent);
     }
 
     private static Image CreateItemIcon(
@@ -415,5 +586,31 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
         panelIconAtlas = null;
         attachedRoot = null;
         attachedMissionStack = null;
+        ingredientProgressRows.Clear();
+        waitingForInventoryLogged = false;
+    }
+
+    private sealed class IngredientProgressRow
+    {
+        public readonly CraftCost Cost;
+        public readonly bool IsCube;
+        public readonly bool HasInventoryType;
+        public readonly int ItemType;
+        public readonly ushort CubeType;
+        public readonly ushort CubeValue;
+        public ulong Required;
+        public Label CountLabel;
+        public VisualElement ProgressTrack;
+        public VisualElement ProgressFill;
+
+        public IngredientProgressRow(CraftCost cost)
+        {
+            Cost = cost;
+            IsCube = cost.CubeType > 0;
+            HasInventoryType = IsCube || cost.ItemType != -1;
+            ItemType = cost.ItemType;
+            CubeType = cost.CubeType;
+            CubeValue = cost.CubeValue;
+        }
     }
 }

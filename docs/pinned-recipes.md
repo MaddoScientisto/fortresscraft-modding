@@ -5,16 +5,13 @@
 A buildable visual-only chapter-list prototype and versioned mod package now exist in
 [`../mods/pinned-recipes`](../mods/pinned-recipes) and its sibling
 [`../mods/pinned-recipes-plugin`](../mods/pinned-recipes-plugin). The plugin
-shows one Logistics Hopper recipe preview; it does not yet pin recipes. The user
-confirmed the first HUD-root version appeared, then reported that the
-full-width sibling attempt was at the top of the screen instead of below the
-chapter missions. This iteration positions a compact card from the visible
-mission-row bounds and awaits manual verification; the assistant has not
-launched or controlled the game. The latest user log confirmed the plugin
-registered but showed no card. The first recipe fix used the wrong API
-argument; the next build used the set's display name instead of its ID. Both
-lookups are corrected in the current build. The package is exposed through a directory symlink named
-`MaddoScientisto.PinnedRecipes`; its files remain in the workspace.
+shows one Logistics Hopper recipe preview; it does not yet pin recipes. The
+user confirmed the bounds-based panel is visible and looks good in-game. The
+current build adds local-player inventory counts and progress bars; their
+accuracy and refresh behavior still need manual verification. The assistant
+has not launched or controlled the game. The package is exposed through a
+directory symlink named `MaddoScientisto.PinnedRecipes`; its files remain in
+the workspace.
 
 ## Verdict
 
@@ -67,8 +64,8 @@ The prototype in `PinnedRecipesPlugin.cs` uses Phoenix's native
 namespaced, non-interactive card to the document root, positioning it just
 below and right-aligned to those rows, with a 380-unit width cap. This avoids
 using the full-screen parent as a layout sibling. The earlier full-width
-sibling attempt was reported misplaced by the user; the bounds-based
-positioning has not yet been verified in-game.
+sibling attempt was reported misplaced by the user; the user confirmed that
+the current bounds-based panel is visible and looks good.
 
 The card previews recipe `hopperlog`: Logistics Hopper, with 2 Copper Bars and
 2 Tin Bars. It looks up that exact recipe key in recipe set ID `Manufacturer`
@@ -80,8 +77,9 @@ preview recipe. The current build uses the set ID. Names, icon keys, and tints
 come from Phoenix's `CraftData` helpers; icons use `ResearchIconAtlas.Resolve`,
 the atlas path used by the handbook. An unavailable atlas logs a warning but
 does not hide the card's text. The panel remains informational only: it does
-not add a mission, alter chapter progress, or persist pins. The user must
-verify placement, icons, and rebind behavior in-game.
+not add a mission, alter chapter progress, or persist pins. The user has
+verified that the panel is visible and looks good; the new inventory counts and
+progress bars still need manual verification.
 
 The project builds against the current Phoenix managed assemblies and writes
 the plugin DLL into the versioned package. The set-ID correction build
@@ -161,6 +159,11 @@ rather than assuming a single injected button will cover every view.
   `GetCubeTypeCountValue(cubeType, cubeValue)` expose the counts needed for
   ingredient rows. `CraftingManager.CheckInventoryResources` uses those
   methods for normal craft affordability.
+- `WorldScript.mLocalPlayer.mInventory` is the local player's inventory.
+  `CheckInventoryResources` selects cube/value costs when `CraftCost.CubeType`
+  is greater than zero, otherwise it uses `CraftCost.ItemType` unless that
+  field is `-1`. The count methods used by the prototype read
+  `PlayerInventory.maItemInventory`, excluding suit inventory.
 - Phoenix's manufacturing recipe display also computes `Owned` and
   `AffordableBatches`; ingredient counts use player inventory and exclude suit
   inventory. The v1 recommendation is to match that behavior and show player
@@ -170,6 +173,10 @@ rather than assuming a single injected button will cover every view.
   calculating the displayed required amount. Resolve stored keys back to the
   current world's recipe data when opening the panel; do not persist
   build-specific numeric item or cube IDs.
+- The prototype refreshes counts every 0.5 seconds while its panel is visible.
+  It displays `owned/required` for one craft; the bar fill is capped at 100%
+  while the displayed owned count remains the actual total. An unavailable
+  local inventory is shown as `N/A`, not as a fabricated zero.
 
 ## Implementation specification
 
@@ -178,7 +185,8 @@ rather than assuming a single injected button will cover every view.
 - A recipe is pinned or unpinned from self-crafting, a manufacturing plant, or
   the handbook. The same recipe has the same state on all three surfaces.
 - The HUD panel shows each pinned recipe's name/output icon and its ingredient
-  rows, with `owned / required per craft` counts.
+  rows, with `owned / required per craft` counts and a progress bar showing
+  `min(owned / required, 1)`.
 - Counts come from the local player's normal inventory only. They are
   informational; pinning does not reserve, move, or consume materials.
 - Keep unavailable or newly locked recipe keys in the pinned list. Render a
@@ -285,7 +293,8 @@ implementation:
    interactive HUD container and one pin action to one recipe surface; verify
    rebuild/rebind does not duplicate controls or lose handlers.
 2. **Core slice:** pin one recipe, render grouped item and cube/value costs,
-   and show accurate partial/zero/sufficient player-inventory counts.
+   show accurate partial/zero/sufficient player-inventory counts, and verify
+   the corresponding progress-bar fill and 100% cap.
 3. **Surface adapters:** add and test self-crafting, manufacturing, and
    handbook controls independently. The manufacturing Help and Reminder
    actions must still work.
