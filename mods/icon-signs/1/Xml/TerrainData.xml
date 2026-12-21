@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ArrayOfTerrainDataEntry xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <TerrainDataEntry>
+    <Key>MaddoScientisto.IconSign</Key>
+    <Name>Icon Sign</Name>
+    <Description>A sign whose displayed icon can be selected manually.</Description>
+    <LayerType>PrimaryTerrain</LayerType>
+    <TopTexture>44</TopTexture>
+    <SideTexture>44</SideTexture>
+    <BottomTexture>44</BottomTexture>
+    <GUITexture>44</GUITexture>
+    <isSolid>false</isSolid>
+    <isTransparent>true</isTransparent>
+    <isHollow>false</isHollow>
+    <isGlass>false</isGlass>
+    <isPassable>true</isPassable>
+    <hasObject>true</hasObject>
+    <hasEntity>true</hasEntity>
+    <Category>Machine</Category>
+    <AudioWalkType>Metal</AudioWalkType>
+    <AudioBuildType>Dirt</AudioBuildType>
+    <AudioDestroyType>None</AudioDestroyType>
+    <Values>
+      <ValueEntry>
+        <Key>MaddoScientisto.IconSign</Key>
+        <Name>Icon Sign</Name>
+        <ObjectName>Sign</ObjectName>
+      </ValueEntry>
+    </Values>
+    <tags>
+      <tag>Voxel</tag>
+      <tag>Machinery</tag>
+    </tags>
+  </TerrainDataEntry>
+</ArrayOfTerrainDataEntry>

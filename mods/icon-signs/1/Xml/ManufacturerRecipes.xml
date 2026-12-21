@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ArrayOfCraftData xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <CraftData>
+    <Key>MaddoScientisto.IconSignRecipe</Key>
+    <Category>consumables</Category>
+    <Tier>0</Tier>
+    <CraftedKey>MaddoScientisto.IconSign</CraftedKey>
+    <CraftedAmount>1</CraftedAmount>
+    <Costs>
+      <CraftCost>
+        <Key>TinPlate</Key>
+        <Amount>1</Amount>
+      </CraftCost>
+    </Costs>
+    <Description>Craft a sign that displays a manually selected icon.</Description>
+    <Hint>Interact with the placed sign to choose its icon.</Hint>
+    <CanCraftAnywhere>true</CanCraftAnywhere>
+  </CraftData>
+</ArrayOfCraftData>
