@@ -5,9 +5,10 @@
 - Keep all mod source, build output, extracted/derived research data, and
   documentation inside this workspace.
 - Treat the Phoenix and Evolved installs, user data/saves, and Workshop folders
-  as read-only. The canonical Phoenix `Mods` folder is also read-only except
-  for the existing symbolic link that exposes a workspace mod; do not add
-  separate files there.
+  as read-only. For explicitly requested local Phoenix deployment only, the
+  canonical `Mods` root may receive a directory symbolic link to a workspace
+  package. Never copy package files, overwrite or remove existing entries, or
+  modify other files there.
 - In-game testing is manual. Do not launch or control the game, change user
   settings or saves, or install another loader. The user tests and reports
   results; inspect logs read-only when needed.
@@ -52,6 +53,10 @@
   Phoenix's native plugin registration API and verify the entity/UI path
   against the installed assembly. Keep plugin source outside the deployed mod
   package so the mod scanner does not treat it as another package.
+- For local deployment, follow `.github/skills/deploy-phoenix-mod/SKILL.md`.
+  Check whether the exact ModId-named symlink already points to the workspace
+  package; if it does, leave it unchanged. If a conflicting entry exists, stop
+  and ask rather than overwriting it.
 - Build against the current Phoenix managed assemblies and the existing
   project configuration. Do not infer framework compatibility from the
   Evolved guide.

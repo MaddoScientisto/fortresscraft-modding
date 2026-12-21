@@ -31,8 +31,35 @@ Phoenix's `ModManager.GetModPath` resolves the local Mods root from
 `LocalApplicationData` and the game's company/product names. This is separate
 from the LocalLow user-data folder and the Steam Workshop content root. Keep
 the game installation and user data read-only. Keep mod source and build
-outputs in the workspace; expose the package through the native Mods root using
-the supported deployment mechanism.
+outputs in the workspace.
+
+### Local workspace deployment
+
+For a local workspace mod, expose the package root through a directory
+symbolic link in the native Mods root. Name the link exactly as the `Id` in
+`mod.config`; target the outer package directory containing its version
+directory, not the version directory or plugin source project. This keeps
+source and build output in the workspace and avoids copying files into the
+game installation.
+
+Check `<ModsRoot>\<ModId>` first. If it is already a directory symbolic link
+resolving to the intended workspace package, verify its version files and make
+no change. If any different entry exists at that name, stop and ask; do not
+overwrite, remove, or repoint it. Create a link only when the entry is absent
+and the user explicitly requests deployment:
+
+```powershell
+$modsRoot = Join-Path $env:LOCALAPPDATA 'ProjectorGames\FortressCraftPhoenix\Mods'
+$packageRoot = '<absolute workspace package root>'
+$modId = '<exact Id from mod.config>'
+$linkPath = Join-Path $modsRoot $modId
+New-Item -ItemType SymbolicLink -Path $linkPath -Target $packageRoot
+```
+
+Verify the resulting `LinkType` and `Target`, then confirm the version's
+`mod.config` and any required `plugin_*.dll` resolve through the link. Workshop
+mods use a separate path. Restart Phoenix and have the user enable and test
+local mods manually; do not launch the game as part of deployment.
 
 The Evolved guide documents a local package layout of
 `<ModsRoot>\<ModId>\<Version>\mod.config` with XML under `Xml\` and an optional
@@ -82,10 +109,28 @@ The Workshop loader reports a missing `mod.config` when it is absent from the
 Workshop item's root. The inspected Workshop example is flat at that root, while
 local mods use a version subfolder. When submitting a local versioned mod,
 ensure the uploader sends the version folder's contents so the item root has
-`mod.config`, `Xml\`, and any `plugin_*.dll` directly inside it; verify the
-resulting Workshop item before making it public. Include `README.md` and
-`SteamPreview.png` in that content root. Use Phoenix's native uploader, retain
-the Workshop ID it creates for future updates, and confirm the final item
+`mod.config`, `Xml\`, `README.md`, and any `plugin_*.dll` directly inside it;
+verify the resulting Workshop item before making it public.
+
+`SteamPreview.png` is selected separately as the Workshop preview, not from
+the version content folder. Static inspection of `ModManager.UploadMod` shows
+the game looks for this exact PNG filename in the mod root, beside the version
+folder and outside it. For a versioned local mod the layout is:
+
+```text
+Mods\<ModId>\
+  SteamPreview.png
+  1\
+    mod.config
+    README.md
+    plugin_<ModId>.dll
+```
+
+In this workspace, that means `mods\pinned-recipes\SteamPreview.png`, not
+`mods\pinned-recipes\1\SteamPreview.png` beside `mod.config`. The Steamworks
+primary-preview call supports PNG; no fixed pixel dimensions are specified in
+the inspected API documentation. Use Phoenix's native uploader, retain the
+Workshop ID it creates for future updates, and confirm the final item
 visibility on Steam. Exact menu labels and a successful end-to-end upload have
 not been manually verified.
 
@@ -196,6 +241,28 @@ marking an incomplete operation complete. This behavior is static evidence
 from the current assembly (REA `ev_4e5856899cb77ba1b1a0cf43b23a62f3ac5cd606f1feb6b2162136f392d38d8c`),
 not proof of a particular mod's runtime result.
 
+`CubeHelper.IsCubeSelectable` accepts object-backed terrain (`hasObject`) even
+when it is non-solid, and `PlayerBlockPicker.PickBlock` resolves the entity at
+the selected voxel. This allows selectable, passable objects without setting
+`isSolid=true`. However, `SegmentMeshRenderer.RenderSegment` can request an
+entity's `SpawnGameObject` through `SegmentEntity.RequestGameObject` on its
+render worker. Custom overrides must defer Unity object creation to the
+main-thread `UnityUpdate` path rather than calling Unity APIs directly.
+
+In the current Phoenix build, `EntityManager.DeleteEntity` calls `CleanUp` and
+`OnDelete`, clears `mWrapper` if present, and removes the entity; it does not
+call `DropGameObject`. Custom Unity visuals held outside `mWrapper` therefore
+need explicit cleanup from `OnDelete`. If deletion can occur off the Unity
+main thread, enqueue that cleanup for a main-thread callback rather than
+destroying Unity objects directly from `OnDelete`.
+
+The Icon Signs projector provides a user-confirmed runtime example on this
+build: Build Gun removal cleared its separately anchored hologram after
+`OnDelete` queued cleanup for the plugin's Unity `Update` callback. This
+validates the cleanup pattern for that entity; see the
+[Icon Signs analysis](./icon-signs-analysis.md) for its scope and remaining
+verification.
+
 ## XML data formats
 
 `XMLParser.ReadXML(string, Type)` uses .NET `XmlSerializer`. The native mod
@@ -293,8 +360,19 @@ Terrain parser behavior observed in Phoenix:
   override. `removeTags` removes tags from an overridden entry.
 - `ModEntityHandler` is runtime-only and marked `[XmlIgnore]`; it is not an XML
   class-name field. `ObjectName` is accepted by the wrapper. `IconName` names
-  an icon key, not an image; custom UI-icon asset loading has not been
-  confirmed.
+  an icon key, not an image path. In the inspected Phoenix build,
+  `ModManager.LoadBlockPreviewIconData` reads PNGs from each mod version's
+  `BlockPreview` folder and uses each filename without extension as the key.
+  `ResearchIconAtlas.Resolve` checks those custom textures before the built-in
+  atlas. Set the terrain entry's `IconName` (and a value entry's `IconName`
+  when it has its own icon) to the matching basename, such as
+  `MaddoScientisto.IconSign` for `BlockPreview\MaddoScientisto.IconSign.png`.
+  Use transparent 64x64 PNGs to match the game's icon cells. `GUITexture`
+  remains a separate terrain-atlas index and does not select this UI icon.
+  This loader path is static evidence from `ModManager` and
+  `ResearchIconAtlas` in the current assembly (REA
+  `ev_526a8abd03a2263c568bf9af932ef394c8596fe7f5cd4d73087d5b2673a5f2c4`);
+  verify the resulting icon in-game.
 
 ### Recipe XML
 
@@ -397,8 +475,9 @@ does not validate every field or optional parser path. See the
 The mod texture loader references a `Textures` folder with
 `terrain-diffuse.png` and `terrain-normal.png`, and logs that it assigns diffuse
 and normal maps to terrain. This is not evidence that mods can add arbitrary
-UI icons. Terrain texture indices and atlas layout are Phoenix-specific; do
-not copy Evolved indices.
+UI icons; the supported UI-icon route uses the separate `BlockPreview` folder
+described above. Terrain texture indices and atlas layout are Phoenix-specific;
+do not copy Evolved indices.
 
 ## Verification and limits
 

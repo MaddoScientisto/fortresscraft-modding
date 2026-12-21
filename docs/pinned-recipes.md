@@ -6,19 +6,24 @@ A buildable visual-only chapter-list prototype and versioned mod package exist
 in [`../mods/pinned-recipes`](../mods/pinned-recipes) and its sibling
 [`../mods/pinned-recipes-plugin`](../mods/pinned-recipes-plugin). The user
 confirmed the HUD panel and inventory display work in-game. The last checked
-`Player.log` recorded Handbook controls attached to two recipes and a
-successful Pin callback, with no mod exception or `NullReferenceException`.
-It also contains unrelated XR and segment-state diagnostics, plus repeated
-`[Pinned Recipes] Waiting for visible chapter mission rows` messages during
-shutdown. Pins remain in memory only. The user confirmed the controls appear
-beside their matching sections on a multi-recipe page. Two user tests did not
-show controls for Simplified Experimental Pod; `Player.log` recorded the
-plugin waiting for rendered recipe sections on that page. The plugin now also
-matches rendered output names and recipe-set headings across the Handbook
-section map, with a section-level fallback when no heading exists. This fix
-and `Unpin All` still await manual verification. Unpin/decrement and pages
-without recipes also remain unverified. The assistant has not launched or
-controlled the game. The
+`Player.log` recorded Handbook controls attached on the Simplified Experimental
+Pod, Research Assembler, Basic PCB, PCB Assembling Plant, and Primary PCB
+topics, along with a successful Pin callback. The user confirmed the
+Simplified Experimental Pod controls are now visible. The log contains no CLR
+exception near the reported pause-menu Handbook use. It records Primary PCB's
+article being built through Phoenix's `CraftingManager` and
+`HandbookManager.MaterialRecipePages` path, then the plugin attaching its
+control; after Escape, the pause event is logged from `UIManager`. The log does
+not capture whether the legacy crafter UI remained visible, so it cannot
+establish the cause of that visual issue. The plugin adds controls to the
+Handbook article and an overlay beside the Toolkit Handbook button; it does
+not show or hide the legacy crafter UI. This gives no direct evidence that the
+mod caused the stuck UI, but does not rule out an interaction. Pins remain in
+memory only. The plugin matches rendered output names and recipe-set headings
+across the Handbook section map, with a section-level fallback when no heading
+exists. `Unpin All`, Unpin/decrement, pages without recipes, and broader
+machine-output coverage still need manual verification. The assistant has not
+launched or controlled the game. The
 package is exposed through the existing
 `MaddoScientisto.PinnedRecipes` directory symlink; its files remain in the
 workspace. The current plugin build succeeds with zero warnings and errors.
@@ -89,16 +94,22 @@ namespaced, non-interactive card to the document root, positioning it just
 below and right-aligned to those rows, with a 380-unit width cap. This avoids
 using the full-screen parent as a layout sibling. The earlier full-width
 sibling attempt was reported misplaced by the user; the user confirmed that
-the current bounds-based panel is visible and looks good.
+the current bounds-based placement is visible and looks good. The previous
+bottom-anchored panel was reported too tall. It now sizes to its contents and
+uses the remaining space to the HUD root's bottom as its maximum height; this
+fit-content behavior still needs manual verification.
 
 The panel displays pinned recipes in insertion order, with an empty state
-when no recipes are pinned and a bounded vertical scroll view for multiple
-entries. Its vertical and horizontal scrollers are hidden while scroll input
-remains available. The `Pinned Recipes` and `Components` headings have been
-removed and card spacing tightened. Each entry uses `CraftData` helpers for
-the output and ingredient names, icons, and tints; duplicate costs are grouped
-before displaying normal player-inventory counts and progress. The crafting
-adapter reads the active
+when no recipes are pinned. It sizes to its contents until it reaches the
+bottom of the HUD root; the vertical list scrolls if its contents exceed that
+available height. A right-side content inset keeps recipe items clear of the
+scrollbar. Each recipe header shows the machine icon from its recipe-set
+definition before the output icon. The `Pinned Recipes` and `Components`
+headings have been removed and card spacing tightened. Each entry uses
+`CraftData` helpers for output and ingredient names, icons, and tints;
+duplicate costs are grouped before displaying normal player-inventory counts
+and progress. The new icon and fit-content overflow layout still need manual
+verification. The crafting adapter reads the active
 `ManufacturingRecipeDisplay.Key` and resolves it through the private
 `CraftingPanelLabel.manufacturingSources` dictionary. Self-Craft and
 `ShowManufacturingPlant()` both use `ShowToolkitManufacturing()` in the
@@ -180,9 +191,10 @@ mod exception. Unpin/decrement and no-recipe-page behavior remain unverified.
   (`ev_0b63dcfc2d578f0cf10583b7a6ec6b22f1005a97ee7cd5ad3e62e72111fa9c61`,
   `ev_abb5917cf6bba3731b12e755826acd8689679c2287a9b933a61e903f508a0858`,
   `ev_a369888a0e509828b776e0929e03c44485ac050dce6487febb868fa3943f3914`);
-  the user confirmed placement on a multi-recipe page. Other recipe-page
-  layouts, including Simplified Experimental Pod after this fix, still need
-  manual verification.
+  the user confirmed placement on a multi-recipe page and on Simplified
+  Experimental Pod. The latest log also records controls being attached on
+  Research Assembler, Basic PCB, PCB Assembling Plant, and Primary PCB topics;
+  other recipe-page layouts still need manual verification.
 - For machine topics, `MaterialRecipePages` also calls
   `CraftingManager.GetMatchingMachineRecipes(WorldScript.mLocalPlayer, key)`.
   The plugin now uses that same selector after ordinary output recipes, so the
@@ -409,9 +421,11 @@ must recover when the built-in document tree is rebound.
    check a Research Assembler machine page and another RecipeSet-backed
    machine-output page for one button pair per output; confirm a page without
    recipes has no added controls and that Handbook and Reminder still work.
-   The user has confirmed placement on a multi-recipe material page, and the
-   latest log records a successful Pin callback.
-3. Verify long recipe lists have no visible scrollbar, the two headings are
+   The user has confirmed placement on a multi-recipe material page and
+   Simplified Experimental Pod; the latest log records a successful Pin
+   callback.
+3. Verify a short recipe list only takes its content height, a long list grows
+   up to the HUD bottom and scrolls without overlap, the two headings are
    absent, and the crafting controls remain correctly positioned after
    changing recipes and rebuilding the Toolkit. Confirm `Unpin All` appears
    in Self-Craft and manufacturing when any recipe is pinned, clears all of

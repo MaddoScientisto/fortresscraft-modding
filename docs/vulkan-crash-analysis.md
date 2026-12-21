@@ -13,10 +13,10 @@ Phoenix, Unity's Vulkan backend, the NVIDIA driver, or an interaction between
 them.
 
 Windows Debugger analysis confirms read access violations inside
-`nvoglv64.dll`; most exception threads are Unity job workers. The newest
-crash, on December 19, is a different instruction from the repeated earlier
-fault: it reads from `0x104` because a driver register is zero. Its stack
-passes through the Vulkan loader and UnityPlayer. This report has
+`nvoglv64.dll`; most exception threads are Unity job workers. The December 19
+crash is a different instruction from the repeated earlier fault: it reads
+from `0x104` because a driver register is zero. Its stack passes through the
+Vulkan loader and UnityPlayer. This report has
 `SteamOverlayVulkanLayer64.dll` loaded again after the user re-enabled it; a
 previous crash occurred while that layer was absent. The latest module list
 does not contain OBS's `graphics_hook64.dll`, while Steam Fossilize and NVIDIA
@@ -25,14 +25,38 @@ the Steam overlay both absent and present, but do not rule out a contributing
 effect from any layer. No explicit `VK_ERROR_DEVICE_LOST` appears in the
 inspected logs.
 
+## December 21 follow-up crash
+
+A later dump, `Crash_2026-12-21_180628616`, has a different recorded fault
+from the earlier crashes in this report. Its exception stream records a read
+access violation (`0xc0000005`, attempted address `0x608`) at an instruction
+inside `UnityPlayer.dll` at image offset `0x47ed63`. A bounded scan of the
+captured exception-thread stack found addresses in UnityPlayer and Windows
+runtime modules, but none in the Vulkan loader, NVIDIA driver, or Steam
+overlay modules. This is a raw
+module-address scan, not a symbolicated stack unwind.
+
+The crash log still says Phoenix was using Vulkan, and its module list still
+contains Vulkan/NVIDIA components. Module presence does not establish that
+they caused this event. This fault differs from the earlier recorded
+`nvoglv64.dll` access violations, so the available dump does not identify it
+as the same recurring Vulkan-driver crash. It also does not rule out an
+indirect graphics-backend interaction or establish whether the mod
+contributed.
+
 ## Evidence
 
-- The newest report is
+- The latest report in the earlier NVIDIA-fault series is
   `Crash_2026-12-19_125303871` (`crash.dmp` 2,219,016 bytes), with a matching
   Windows Application Error event at 13:53:13 local time. The debugger records
   the dump at 13:53:04 after a process uptime of 16 minutes 9 seconds; as in
   earlier reports, the Unity crash-folder label is about one hour earlier
   than the event time.
+- The later December 21 follow-up dump is under
+  `%LOCALAPPDATA%\Temp\ProjectorGames\FortressCraftPhoenix\Crashes\Crash_2026-12-21_180628616`.
+  Its exception stream records the `UnityPlayer.dll` read access violation
+  described above. No Windows Debugger symbolication or full stack unwind was
+  performed for that dump.
 - The reports identify Unity `6000.2.7f2` / player binary `6000.2.7.20866`.
   Their startup logs say `Forcing GfxDevice: Vulkan` and identify an NVIDIA
   GeForce RTX 4080.
@@ -316,9 +340,9 @@ the exception contexts and disassembled faulting instructions, but NVIDIA's
 private symbols are unavailable; the driver names shown are nearest exported
 symbol labels, not verified internal function names. An earlier automated
 failure bucket was invalid because it resolved mismatched `ntdll` symbols.
-The user produced the newest crash during manual testing; this analysis only
-read the resulting logs and dump and did not launch the game or change
-settings, saves, or dump files.
+The user produced the December 19 crash during manual testing; the December 21
+follow-up was also inspected from saved artifacts only. This analysis did not
+launch the game or change settings, saves, or dump files.
 
 ## Evidence locations
 

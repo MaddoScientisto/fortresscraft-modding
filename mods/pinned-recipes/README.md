@@ -1,6 +1,6 @@
 # Pinned Recipes for FortressCraft: Phoenix
 
-**Release 0.1 — experimental; not fully tested**
+**Release 0.2 — experimental; not fully tested**
 
 Pin recipes while playing and keep an at-a-glance view of their ingredients
 and your current inventory.
@@ -11,8 +11,9 @@ and your current inventory.
   Handbook material and machine-output pages.
 - Clear every recipe pin at once with `Unpin All` from Self-Craft or
   manufacturing.
-- View pinned recipes, ingredient requirements, inventory counts, and
-  progress in a HUD panel.
+- View pinned recipes with machine and output icons, ingredient requirements,
+  inventory counts, and progress in a HUD panel that grows with its contents
+  and scrolls on overflow, up to the bottom of the screen.
 - Pin counts are per recipe, so pinning the same recipe more than once
   increases the displayed ingredient totals.
 - The panel is informational only: it does not craft, reserve, move, or
@@ -35,7 +36,8 @@ confirmation, review the plugin before approving it.
 
 This is an early release and has not been fully tested. Limited testing has
 confirmed that the panel and inventory counts display, the Handbook controls
-appear on a multi-recipe page, and a Pin action can be triggered.
+appear on a multi-recipe page and on Simplified Experimental Pod, and a Pin
+action can be triggered.
 
 The following are not yet verified:
 
@@ -46,6 +48,8 @@ The following are not yet verified:
 - Ingredient totals and progress when a recipe is pinned multiple times.
 - Handbook pages with no recipes, and behavior after changing recipes or
   rebuilding the interface.
+- The machine icons in recipe headers and the content-sized panel's scrollbar
+  layout on overflow.
 - Older crafting or Handbook screens that do not use Phoenix's shared Toolkit.
 - Multiplayer behavior and compatibility with other Phoenix builds.
 
@@ -73,4 +77,8 @@ and relevant `Player.log` details:
 
 ## Changelog
 
+- **0.2** — Added Handbook pin controls for machine-output recipes and fixed
+  recipe-section matching; added `Unpin All` to Self-Craft and manufacturing;
+  added machine icons and a content-sized HUD panel that scrolls on overflow,
+  up to the bottom of the screen.
 - **0.1** — Initial experimental release.
