@@ -8,6 +8,8 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
 {
     private const float HudScanIntervalSeconds = 0.5f;
     private const float OutputCollectionConfirmationTimeoutSeconds = 20f;
+    private const ushort ManufacturingPlantBlockType = 520;
+    private const ushort ManufacturingPlantModuleBlockType = 521;
     private const string MissionStatusDocumentObjectName = "Mission Status (Toolkit)";
     private const string MissionStackName = "mission-stack";
     private const string PanelName = "maddoscientisto-pinned-recipes-panel";
@@ -94,6 +96,7 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
     private ManufacturingPlantView attachedManufacturingCollectView;
     private Action originalManufacturingCollectAction;
     private Action wrappedManufacturingCollectAction;
+    private ManufacturingOutputCollection previousQuickCollectSnapshot;
     private VisualElement attachedCraftingRoot;
     private VisualElement attachedCraftingButtonParent;
     private Button attachedHandbookButton;
@@ -134,6 +137,7 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
     private void Update()
     {
         UpdatePendingManufacturingCollections(Time.unscaledDeltaTime);
+        UpdateQuickManufacturingOutputPickup();
         scanCountdown -= Time.unscaledDeltaTime;
         if (scanCountdown > 0f)
         {
@@ -503,7 +507,12 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
             pinButton.style.minHeight = handbookBounds.height;
         }
 
-        float buttonLeft = handbookPosition.x;
+        float pinButtonLeft = handbookPosition.x - pinButtonWidth - PinButtonGap;
+        pinButton.style.left = pinButtonLeft;
+        pinButton.style.top = handbookPosition.y;
+        pinButton.style.display = DisplayStyle.Flex;
+
+        float buttonLeft = pinButtonLeft;
         if (craftingUnpinVisible)
         {
             float unpinButtonWidth = unpinButton.resolvedStyle.width;
@@ -523,11 +532,6 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
             unpinButton.style.display = DisplayStyle.None;
         }
 
-        float pinButtonLeft = buttonLeft - pinButtonWidth - PinButtonGap;
-        pinButton.style.left = pinButtonLeft;
-        pinButton.style.top = handbookPosition.y;
-        pinButton.style.display = DisplayStyle.Flex;
-
         if (craftingUnpinAllVisible)
         {
             float unpinAllButtonWidth = unpinAllButton.resolvedStyle.width;
@@ -536,7 +540,7 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
                 unpinAllButtonWidth = 112f;
             }
 
-            unpinAllButton.style.left = pinButtonLeft - unpinAllButtonWidth - PinButtonGap;
+            unpinAllButton.style.left = buttonLeft - unpinAllButtonWidth - PinButtonGap;
             unpinAllButton.style.top = handbookPosition.y;
             unpinAllButton.style.display = DisplayStyle.Flex;
         }
@@ -710,7 +714,15 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
     private ManufacturingOutputCollection CaptureManufacturingOutputCollection(
         CraftingPanelLabel craftingPanel)
     {
-        ManufacturingPlant plant = craftingPanel == null ? null : craftingPanel.mSelectedPlant;
+        return CaptureManufacturingOutputCollection(
+            craftingPanel == null ? null : craftingPanel.mSelectedPlant,
+            logWarnings: true);
+    }
+
+    private ManufacturingOutputCollection CaptureManufacturingOutputCollection(
+        ManufacturingPlant plant,
+        bool logWarnings)
+    {
         ItemBase output = plant == null ? null : plant.mOutputHopper;
         if (output == null)
         {
@@ -723,7 +735,7 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
             return null;
         }
 
-        CraftData recipe = ResolveManufacturingOutputRecipe(plant, output);
+        CraftData recipe = ResolveManufacturingOutputRecipe(plant, output, logWarnings);
         if (recipe == null || GetPinnedCount(recipe.Key) <= 0)
         {
             return null;
@@ -731,26 +743,37 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
 
         if (recipe.CraftedAmount <= 0)
         {
-            Debug.LogWarning(
-                "[Pinned Recipes] Cannot auto-unpin " + recipe.Key +
-                " because its output yield is not positive.");
+            if (logWarnings)
+            {
+                Debug.LogWarning(
+                    "[Pinned Recipes] Cannot auto-unpin " + recipe.Key +
+                    " because its output yield is not positive.");
+            }
+
             return null;
         }
 
         int craftBatches = outputQuantity / recipe.CraftedAmount;
         if (craftBatches <= 0)
         {
-            Debug.LogWarning(
-                "[Pinned Recipes] The collected output for " + recipe.Key +
-                " is smaller than one recipe yield; its pin was retained.");
+            if (logWarnings)
+            {
+                Debug.LogWarning(
+                    "[Pinned Recipes] The collected output for " + recipe.Key +
+                    " is smaller than one recipe yield; its pin was retained.");
+            }
+
             return null;
         }
 
         if (outputQuantity % recipe.CraftedAmount != 0)
         {
-            Debug.LogWarning(
-                "[Pinned Recipes] The collected output quantity for " + recipe.Key +
-                " is not a whole number of recipe yields; only complete yields will unpin.");
+            if (logWarnings)
+            {
+                Debug.LogWarning(
+                    "[Pinned Recipes] The collected output quantity for " + recipe.Key +
+                    " is not a whole number of recipe yields; only complete yields will unpin.");
+            }
         }
 
         PlayerInventory inventory = WorldScript.mLocalPlayer == null
@@ -758,17 +781,25 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
             : WorldScript.mLocalPlayer.mInventory;
         if (inventory == null)
         {
-            Debug.LogWarning(
-                "[Pinned Recipes] Cannot confirm output collection because the local inventory is unavailable.");
+            if (logWarnings)
+            {
+                Debug.LogWarning(
+                    "[Pinned Recipes] Cannot confirm output collection because the local inventory is unavailable.");
+            }
+
             return null;
         }
 
         int inventoryQuantityBefore = GetOutputInventoryCount(inventory, recipe);
         if (inventoryQuantityBefore < 0)
         {
-            Debug.LogWarning(
-                "[Pinned Recipes] Cannot confirm output collection for " + recipe.Key +
-                " because its output inventory type is unavailable.");
+            if (logWarnings)
+            {
+                Debug.LogWarning(
+                    "[Pinned Recipes] Cannot confirm output collection for " + recipe.Key +
+                    " because its output inventory type is unavailable.");
+            }
+
             return null;
         }
 
@@ -783,22 +814,23 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
 
     private CraftData ResolveManufacturingOutputRecipe(
         ManufacturingPlant plant,
-        ItemBase output)
+        ItemBase output,
+        bool logWarnings)
     {
         CraftData currentRecipe = plant.mCurrentRecipe;
         if (currentRecipe != null && RecipeProducesOutput(currentRecipe, output))
         {
-            return ResolvePinnedMachineRecipe(currentRecipe, output);
+            return ResolvePinnedMachineRecipe(currentRecipe, output, logWarnings);
         }
 
         CraftData selectedRecipe = plant.mSelectedRecipe;
         if (selectedRecipe != null && RecipeProducesOutput(selectedRecipe, output))
         {
-            return ResolvePinnedMachineRecipe(selectedRecipe, output);
+            return ResolvePinnedMachineRecipe(selectedRecipe, output, logWarnings);
         }
 
         CraftData pinnedRecipe = FindPinnedRecipeForOutput(output, out bool ambiguous);
-        if (ambiguous)
+        if (ambiguous && logWarnings)
         {
             Debug.LogWarning(
                 "[Pinned Recipes] Multiple pinned recipes match the collected output; " +
@@ -808,7 +840,10 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
         return pinnedRecipe;
     }
 
-    private CraftData ResolvePinnedMachineRecipe(CraftData machineRecipe, ItemBase output)
+    private CraftData ResolvePinnedMachineRecipe(
+        CraftData machineRecipe,
+        ItemBase output,
+        bool logWarnings)
     {
         if (FindPinnedRecipeIndex(machineRecipe.Key) >= 0)
         {
@@ -816,7 +851,7 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
         }
 
         CraftData pinnedRecipe = FindPinnedRecipeForOutput(output, out bool ambiguous);
-        if (pinnedRecipe != null || ambiguous)
+        if ((pinnedRecipe != null || ambiguous) && logWarnings)
         {
             Debug.LogWarning(
                 "[Pinned Recipes] The machine's active recipe " + machineRecipe.Key +
@@ -906,24 +941,117 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
 
         if (CanAwaitManufacturingOutputCollection(collection))
         {
-            for (int i = 0; i < pendingManufacturingCollections.Count; i++)
+            QueuePendingManufacturingCollection(collection);
+        }
+    }
+
+    private void UpdateQuickManufacturingOutputPickup()
+    {
+        ManufacturingPlant plant = GetSelectedManufacturingPlant();
+        bool canUseQuickPickup = plant != null &&
+            plant.mValue != 2 &&
+            (CraftingPanelLabel.instance == null || !CraftingPanelLabel.instance.IsOpen);
+        ManufacturingOutputCollection currentSnapshot = canUseQuickPickup
+            ? CaptureManufacturingOutputCollection(plant, logWarnings: false)
+            : null;
+
+        if (canUseQuickPickup &&
+            UIManager.AllowInteracting &&
+            UIManager.HudShown &&
+            !UIManager.GamePaused &&
+            !UIManager.mbEditingTextField &&
+            !Console.IsOpen &&
+            PhoenixInput.GetButtonDown("Extract"))
+        {
+            ManufacturingOutputCollection collection = currentSnapshot;
+            if (previousQuickCollectSnapshot != null &&
+                previousQuickCollectSnapshot.Plant == plant)
             {
-                ManufacturingOutputCollection pending = pendingManufacturingCollections[i];
-                if (pending.Plant == collection.Plant &&
-                    ReferenceEquals(pending.Output, collection.Output))
+                if (currentSnapshot == null)
                 {
-                    return;
+                    collection = previousQuickCollectSnapshot;
+                }
+                else if (!ReferenceEquals(
+                             currentSnapshot.Output,
+                             previousQuickCollectSnapshot.Output) &&
+                         IsManufacturingOutputCollectionConfirmed(previousQuickCollectSnapshot))
+                {
+                    collection = previousQuickCollectSnapshot;
                 }
             }
 
-            pendingManufacturingCollections.Add(collection);
+            if (collection != null && GetPinnedCount(collection.Recipe.Key) > 0)
+            {
+                HandleQuickManufacturingCollect(collection);
+            }
+            else if (currentSnapshot == null && plant.mOutputHopper != null)
+            {
+                CaptureManufacturingOutputCollection(plant, logWarnings: true);
+            }
         }
+
+        previousQuickCollectSnapshot = currentSnapshot;
+    }
+
+    private static ManufacturingPlant GetSelectedManufacturingPlant()
+    {
+        LocalPlayerScript localPlayer = WorldScript.instance == null
+            ? null
+            : WorldScript.instance.localPlayerInstance;
+        PlayerBlockPicker blockPicker = localPlayer == null
+            ? null
+            : localPlayer.mPlayerBlockPicker;
+        if (blockPicker == null)
+        {
+            return null;
+        }
+
+        if (blockPicker.selectBlockType == ManufacturingPlantBlockType)
+        {
+            return blockPicker.selectedEntity as ManufacturingPlant;
+        }
+
+        if (blockPicker.selectBlockType == ManufacturingPlantModuleBlockType &&
+            blockPicker.selectedEntity is ManufacturingPlantModule plantModule)
+        {
+            return plantModule.mPlant;
+        }
+
+        return null;
+    }
+
+    private void HandleQuickManufacturingCollect(ManufacturingOutputCollection collection)
+    {
+        if (IsManufacturingOutputCollectionConfirmed(collection))
+        {
+            UnpinCollectedRecipeBatches(collection.Recipe, collection.CraftBatches);
+        }
+        else if (WorldScript.mbIsServer || CanAwaitManufacturingOutputCollection(collection))
+        {
+            QueuePendingManufacturingCollection(collection);
+        }
+    }
+
+    private void QueuePendingManufacturingCollection(ManufacturingOutputCollection collection)
+    {
+        for (int i = 0; i < pendingManufacturingCollections.Count; i++)
+        {
+            ManufacturingOutputCollection pending = pendingManufacturingCollections[i];
+            if (pending.Plant == collection.Plant &&
+                ReferenceEquals(pending.Output, collection.Output))
+            {
+                return;
+            }
+        }
+
+        pendingManufacturingCollections.Add(collection);
     }
 
     private bool CanAwaitManufacturingOutputCollection(
         ManufacturingOutputCollection collection)
     {
-        if (WorldScript.mbIsServer ||
+        if (collection.Plant == null ||
+            WorldScript.mbIsServer ||
             collection.Plant.mbDelete ||
             NetworkManager.instance == null ||
             NetworkManager.instance.mClientThread == null)
@@ -931,16 +1059,8 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
             return false;
         }
 
-        PlayerInventory inventory = WorldScript.mLocalPlayer == null
-            ? null
-            : WorldScript.mLocalPlayer.mInventory;
-        if (inventory == null)
-        {
-            return false;
-        }
-
-        return !ReferenceEquals(collection.Plant.mOutputHopper, collection.Output) ||
-            inventory.GetReceiveCapacity(collection.Output) >= collection.OutputQuantity;
+        return WorldScript.mLocalPlayer != null &&
+            WorldScript.mLocalPlayer.mInventory != null;
     }
 
     private bool IsManufacturingOutputCollectionConfirmed(
@@ -1925,20 +2045,34 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
         outputName.style.marginLeft = 9f;
         outputName.style.flexGrow = 1f;
         outputName.style.flexShrink = 1f;
+        outputName.style.minWidth = 0f;
+        outputName.style.whiteSpace = WhiteSpace.NoWrap;
+        outputName.style.overflow = Overflow.Hidden;
+        outputName.style.textOverflow = TextOverflow.Ellipsis;
         outputRow.Add(outputName);
 
-        var pinCountLabel = new Label(
-            pinnedRecipe.Count > 1 ? "x" + pinnedRecipe.Count : string.Empty)
+        string pinCountText = pinnedRecipe.Count > 1
+            ? "x" + pinnedRecipe.Count
+            : string.Empty;
+        if (pinnedRecipe.Count > 0 && recipe.CraftedAmount > 1)
+        {
+            long totalOutput = (long)recipe.CraftedAmount * pinnedRecipe.Count;
+            pinCountText =
+                "x" + pinnedRecipe.Count + " (" + totalOutput + " total)";
+        }
+
+        var pinCountLabel = new Label(pinCountText)
         {
             pickingMode = PickingMode.Ignore
         };
-        pinCountLabel.style.display = pinnedRecipe.Count > 1
+        pinCountLabel.style.display = pinCountText.Length > 0
             ? DisplayStyle.Flex
             : DisplayStyle.None;
         pinCountLabel.style.fontSize = 12f;
         pinCountLabel.style.color = new Color(0.76f, 0.84f, 0.9f, 1f);
         pinCountLabel.style.marginLeft = 4f;
         pinCountLabel.style.flexShrink = 0f;
+        pinCountLabel.style.alignSelf = Align.FlexEnd;
         outputRow.Add(pinCountLabel);
         recipeList.Add(outputRow);
 
@@ -2152,6 +2286,7 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
         }
 
         waitingForInventoryLogged = false;
+        var inventoryAllocations = new List<IngredientInventoryAllocation>();
         for (int i = 0; i < ingredientProgressRows.Count; i++)
         {
             IngredientProgressRow ingredient = ingredientProgressRows[i];
@@ -2161,15 +2296,42 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
                 continue;
             }
 
-            int owned = ingredient.IsCube
-                ? inventory.GetCubeTypeCountValue(ingredient.CubeType, ingredient.CubeValue)
-                : inventory.GetItemCount(ingredient.ItemType);
-            ingredient.CountLabel.text = owned + "/" + ingredient.Required;
+            IngredientInventoryAllocation allocation = null;
+            for (int allocationIndex = 0; allocationIndex < inventoryAllocations.Count; allocationIndex++)
+            {
+                if (inventoryAllocations[allocationIndex].Matches(ingredient))
+                {
+                    allocation = inventoryAllocations[allocationIndex];
+                    break;
+                }
+            }
+
+            if (allocation == null)
+            {
+                int owned = ingredient.IsCube
+                    ? inventory.GetCubeTypeCountValue(ingredient.CubeType, ingredient.CubeValue)
+                    : inventory.GetItemCount(ingredient.ItemType);
+                if (owned < 0)
+                {
+                    Debug.LogWarning(
+                        "[Pinned Recipes] The player inventory returned a negative count for " +
+                        CraftData.GetName(ingredient.Cost) + ".");
+                    SetIngredientUnavailable(ingredient);
+                    continue;
+                }
+
+                allocation = new IngredientInventoryAllocation(ingredient, owned);
+                inventoryAllocations.Add(allocation);
+            }
+
+            ulong fulfilled = Math.Min((ulong)allocation.Remaining, ingredient.Required);
+            allocation.Remaining -= (int)fulfilled;
+            ingredient.CountLabel.text = fulfilled + "/" + ingredient.Required;
             ingredient.ProgressTrack.style.display = DisplayStyle.Flex;
 
             float progress = ingredient.Required == 0
                 ? 0f
-                : Mathf.Clamp01(owned / (float)ingredient.Required);
+                : Mathf.Clamp01((float)fulfilled / (float)ingredient.Required);
             ingredient.ProgressFill.style.width =
                 new Length(progress * 100f, LengthUnit.Percent);
         }
@@ -2272,6 +2434,37 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
             ItemType = cost.ItemType;
             CubeType = cost.CubeType;
             CubeValue = cost.CubeValue;
+        }
+    }
+
+    private sealed class IngredientInventoryAllocation
+    {
+        private readonly bool isCube;
+        private readonly int itemType;
+        private readonly ushort cubeType;
+        private readonly ushort cubeValue;
+
+        public int Remaining;
+
+        public IngredientInventoryAllocation(IngredientProgressRow ingredient, int available)
+        {
+            isCube = ingredient.IsCube;
+            itemType = ingredient.ItemType;
+            cubeType = ingredient.CubeType;
+            cubeValue = ingredient.CubeValue;
+            Remaining = available;
+        }
+
+        public bool Matches(IngredientProgressRow ingredient)
+        {
+            if (isCube != ingredient.IsCube)
+            {
+                return false;
+            }
+
+            return isCube
+                ? cubeType == ingredient.CubeType && cubeValue == ingredient.CubeValue
+                : itemType == ingredient.ItemType;
         }
     }
 

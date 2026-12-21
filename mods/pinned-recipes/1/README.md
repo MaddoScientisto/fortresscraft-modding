@@ -1,6 +1,6 @@
 # Pinned Recipes for FortressCraft: Phoenix
 
-**Release 0.2 — experimental; not fully tested**
+**Release 0.3 — experimental; not fully tested**
 
 Pin recipes while playing and keep an at-a-glance view of their ingredients
 and your current inventory.
@@ -14,11 +14,18 @@ and your current inventory.
 - View pinned recipes with machine and output icons, ingredient requirements,
   inventory counts, and progress in a HUD panel that grows with its contents
   and scrolls on overflow, up to the bottom of the screen.
-- Pin counts are per recipe, so pinning the same recipe more than once
-  increases the displayed ingredient totals.
-- Successful output retrieval from the shared Toolkit manufacturing UI
-  automatically reduces the matching pin by the complete recipe batches
-  collected.
+- A pin count represents recipe batches. For multi-output recipes, the card
+  shows both batches and total output, for example `x2 (18 total)` when each
+  batch yields 9. Long names ellipsize before the total, which is aligned near
+  the divider. Ingredient requirements still scale by batch count, not output
+  yield.
+- `Pin +1` stays in a fixed position; `Unpin` and `Unpin All` appear to its
+  left, with `Unpin All` at the far left.
+- Shared inventory is allocated top-to-bottom in recipe-list order, so the
+  same items are not counted as fulfilling multiple recipe bars.
+- Successful output retrieval from the shared Toolkit manufacturing UI or
+  world-hover Q (`Extract`) pickup automatically reduces the matching pin by
+  the complete recipe batches collected.
 - The panel is informational only: it does not craft, reserve, move, or
   consume items.
 
@@ -45,16 +52,19 @@ action can be triggered.
 The following are not yet verified:
 
 - Unpin/decrement behavior, including removing a recipe when its count reaches
-  zero; automatic decrement after output retrieval; and `Unpin All` clearing
-  the crafting UI's entire pin list.
+  zero; automatic decrement after Toolkit or Q/`Extract` output retrieval,
+  including multi-output stacks; and `Unpin All` clearing the crafting UI's
+  entire pin list.
 - Handbook control placement on machine-output pages, including Research
   Assembler outputs.
-- Ingredient totals and progress when a recipe is pinned multiple times.
+- Ingredient totals and progress when a recipe is pinned multiple times;
+  long-name truncation and total alignment; and stable pin-control placement.
 - Handbook pages with no recipes, and behavior after changing recipes or
   rebuilding the interface.
 - The machine icons in recipe headers and the content-sized panel's scrollbar
   layout on overflow.
-- Older crafting or Handbook screens that do not use Phoenix's shared Toolkit.
+- Pin/unpin controls on older crafting or Handbook screens that do not use
+  Phoenix's shared Toolkit; world-hover Q/`Extract` pickup is handled separately.
 - Multiplayer behavior and compatibility with other Phoenix builds.
 
 Pins are held in memory only; they do not persist across worlds or game
@@ -83,9 +93,13 @@ and relevant `Player.log` details:
 
 ## Changelog
 
+- **0.3** — Show total output for multi-output recipes; prevent long recipe
+  names from overlapping totals and align totals near the divider; keep
+  `Pin +1` fixed as `Unpin` and `Unpin All` expand to the left.
 - **0.2** — Added Handbook pin controls for machine-output recipes and fixed
   recipe-section matching; added `Unpin All` to Self-Craft and manufacturing;
   added machine icons and a content-sized HUD panel that scrolls on overflow,
   up to the bottom of the screen; added automatic pin decrement after confirmed
-  Toolkit manufacturing output collection.
+  Toolkit and Q/`Extract` manufacturing output collection; changed ingredient
+  progress to allocate inventory sequentially across pinned recipes.
 - **0.1** — Initial experimental release.

@@ -23,7 +23,8 @@ memory only. The plugin matches rendered output names and recipe-set headings
 across the Handbook section map, with a section-level fallback when no heading
 exists. `Unpin All`, Unpin/decrement, pages without recipes, and broader
 machine-output coverage still need manual verification. Automatic decrement
-after output retrieval also needs manual verification. The assistant has not
+after Toolkit or Q/Extract output retrieval also needs manual verification.
+The assistant has not
 launched or controlled the game. The
 package is exposed through the existing
 `MaddoScientisto.PinnedRecipes` directory symlink; its files remain in the
@@ -56,8 +57,9 @@ panels have not yet been identified or verified.
   machine output recipe.
 - Show `Unpin All` in Self-Craft and manufacturing when at least one recipe is
   pinned; it clears the shared pin list.
-- Show pinned recipes in a HUD panel with their ingredients and current
-  player-inventory counts, such as `owned / total required for pinned crafts`.
+- Show pinned recipes in a HUD panel with their ingredients and player
+  inventory allocated from top to bottom in pin order, such as
+  `allocated / required`.
 - Keep recipe identity separate from output identity. Store the recipe's
   `CraftData.Key`, so two recipes that produce the same item remain distinct.
 - Treat pins and counts as UI state only. The panel must not craft, reserve, or
@@ -108,9 +110,10 @@ scrollbar. Each recipe header shows the machine icon from its recipe-set
 definition before the output icon. The `Pinned Recipes` and `Components`
 headings have been removed and card spacing tightened. Each entry uses
 `CraftData` helpers for output and ingredient names, icons, and tints;
-duplicate costs are grouped before displaying normal player-inventory counts
-and progress. The new icon and fit-content overflow layout still need manual
-verification. The crafting adapter reads the active
+duplicate costs are grouped before inventory is allocated across recipe rows
+in display order. Each item or cube/value stack is allocated independently,
+so shared inventory is not counted for multiple recipes. The new icon and
+fit-content overflow layout still need manual verification. The crafting adapter reads the active
 `ManufacturingRecipeDisplay.Key` and resolves it through the private
 `CraftingPanelLabel.manufacturingSources` dictionary. Self-Craft and
 `ShowManufacturingPlant()` both use `ShowToolkitManufacturing()` in the
@@ -123,6 +126,8 @@ conditional `Unpin All` buttons are absolute-positioned overlays outside
 anchored to the Handbook button's measured world bounds transformed into the
 overlay host's local coordinates. It does not add
 children to the manufacturing view or move the game-owned Handbook control.
+`Pin +1` stays immediately left of Handbook; `Unpin` and `Unpin All` expand to
+its left without shifting it, with `Unpin All` at the far left.
 Its fill, border, radius, and text color are styled explicitly because copying
 the Handbook button's resolved appearance rendered as plain text. Earlier
 injections were followed by repeated `ManufacturingPlantView.Caption`
@@ -130,8 +135,9 @@ null references during Toolkit updates. The user later confirmed that the
 overlay button worked; the latest checked log contained no such errors. The
 adapter tracks the view/root identity to avoid duplicate buttons after a
 rebuild. `Pin +1` increments the recipe count, `Unpin` decrements it, and
-`Unpin All` clears every pin. Other crafter panels are covered only if they use
-this shared Toolkit. A pin
+`Unpin All` clears every pin. Recipe controls on other crafter panels are
+covered only if they use this shared Toolkit; world-hover output pickup uses
+the separate `Extract` handler described below. A pin
 stores one ordered entry per recipe key with a count. The panel remains
 informational only: it does not add a mission, alter chapter progress, or
 persist pins. The earlier static Logistics Hopper preview is no longer
@@ -151,10 +157,54 @@ inspection of `ManufacturingPlantView.Collect`, the
 `CraftingPanelLabel.ButtonClicked("Queue_Output_Icon")` path, and the installed
 assembly's output-transfer logic; runtime behavior still needs user testing.
 
+The world-hover Q pickup uses a separate path: `UIManager.UpdateCraftingPopup`
+checks the `Extract` input for the selected manufacturing plant/module and
+calls `CraftingPanelLabel.ExtractAutomatedOutput`. The plugin samples that
+plant's output and inventory each frame, then associates an `Extract` press
+with the current or previous sample to handle either Unity update order.
+It uses the same output-change and inventory-increase confirmation before
+decrementing pins. This path is also unverified in-game.
+
 The user has verified panel placement, inventory display, the previous
 crafting button build, and the new Handbook control placement on a
 multi-recipe page. The latest log records a successful Pin callback without a
 mod exception. Unpin/decrement and no-recipe-page behavior remain unverified.
+
+### Rendering comparison with Quest Assistant
+
+The downloaded Quest Assistant Workshop plugin (`InferSSD.QuestAssistant`,
+item `3860583670`, version `0.1.2`; DLL SHA-256
+`f045bb36b13a88077f636f64c2ce4ca4f2f2f0c80febe31704ad7bcd3de439f2`) renders
+a current-objective assistant HUD rather than a user-managed list of pinned
+recipes. REA's static managed inspection (`ev_7385ab5e77a3e3ef24c605e27dfc93dc62a314f88f496fe37b0f37104e1ee46f`)
+shows its `UIOverlay` finding `Mission Status (Toolkit)` and querying its
+`mission-stack` and `message` elements. It creates a separate `Quest Assistant
+HUD` GameObject and `UIDocument`; `HudView` uses UI Toolkit labels and
+`Painter2D` paths to draw a custom frame, ingredient slots, and completion
+ticks.
+
+Quest Assistant takes the tracked document's `PanelSettings`, increments its
+`sortingOrder`, then assigns that same settings object to its new document; it
+does not clone the settings. Pinned Recipes instead adds a mod-owned
+`VisualElement` directly to the existing mission document's root. Its panel
+is a vertically scrollable, content-sized recipe-card list, right-aligned
+below the visible mission rows, capped at 380 UI units wide and at the
+remaining root height. The cards use recipe/ingredient icons and labels,
+dividers, inventory counts, and thin progress tracks. The `Pin +1`, `Unpin`,
+and `Unpin All` controls are separate overlays beside the crafting
+Handbook control; Handbook recipe actions are added to their matching article
+sections. These Pinned Recipes details are implemented in
+[`PinnedRecipesPlugin.cs`](../mods/pinned-recipes-plugin/PinnedRecipesPlugin.cs).
+
+Both mods use UI Toolkit and attach HUD content around the mission tracker, but
+they use different rendering structures: Quest Assistant draws a custom
+objective panel in an additional document, while Pinned Recipes builds
+standard UI Toolkit elements inside the existing document and adds contextual
+recipe controls. The sorting-order change in Quest Assistant may affect
+stacking when both mods are enabled because it reuses the tracker's
+`PanelSettings`; the visible effect of that interaction has not been tested.
+REA establishes the implementation statically, not the two mods' runtime
+co-rendering.
 
 ### Plugin route and API boundary
 
@@ -180,8 +230,9 @@ mod exception. Unpin/decrement and no-recipe-page behavior remain unverified.
 - The shared adapter gets the Handbook control from the private
   `ManufacturingPlantView.handbook` field and inserts the pin button before
   it. It no longer limits itself to Self-Craft. It does not patch the older
-  `CraftingPanelButtonScript`/NGUI path; any crafter that bypasses the shared
-  Toolkit still needs its own adapter.
+  `CraftingPanelButtonScript`/NGUI path for recipe controls; any crafter that
+  bypasses the shared Toolkit still needs its own recipe-control adapter. The
+  world-hover output pickup has its own `Extract` handler.
 - The Toolkit recipe actions include `Help` and `Reminder`; the current
   `Reminder` callback adds a 300-second mission reminder. Do not repurpose it.
   The existing Handbook action is left unchanged.
@@ -262,8 +313,8 @@ rather than assuming a single injected button will cover every view.
   current world's recipe data when opening the panel; do not persist
   build-specific numeric item or cube IDs.
 - The prototype refreshes counts every 0.5 seconds while its panel is visible.
-  It displays `owned/required` for one craft; the bar fill is capped at 100%
-  while the displayed owned count remains the actual total. An unavailable
+  It allocates each ingredient stack to recipe rows in pin-list order and
+  displays `allocated/required`; the bar fill is capped at 100%. An unavailable
   local inventory is shown as `N/A`, not as a fabricated zero.
 
 ## Implementation specification
@@ -276,16 +327,25 @@ rather than assuming a single injected button will cover every view.
 - The current prototype handles Self-Craft and manufacturing-plant modes that
   use the shared Toolkit, plus Toolkit Handbook material and machine-output
   recipe pages. Pins are held in memory and are not persisted. Legacy-only
-  Handbook and crafter panels remain future work.
+  Handbook and crafter recipe controls remain future work; world-hover
+  `Extract` output pickup is handled separately.
 - `Unpin All` is visible in the shared crafting Toolkit whenever the pin list
   is nonempty and clears every pinned recipe.
 - A confirmed output collection through the shared Toolkit manufacturing UI
-  decrements pins by the number of complete recipe yields collected. When
-  output-to-recipe matching is ambiguous, pins remain unchanged.
+  or the world-hover `Extract` action decrements pins by the number of complete
+  recipe yields collected. When output-to-recipe matching is ambiguous, pins
+  remain unchanged.
 - The HUD panel shows each pinned recipe's name/output icon and its ingredient
-  rows, with `owned / (required per craft * pin count)` counts and a progress
-  bar showing `min(owned / total required, 1)`. It shows `xN` beside recipe
-  names for counts greater than one.
+  rows, with `allocated / (required per craft * pin count)` counts. For each
+  item or cube/value type, inventory is allocated top-to-bottom in pin-list
+  order, so a unit cannot fulfill more than one recipe row. Progress is
+  `min(allocated / total required, 1)`. A pin count represents recipe batches.
+  It shows `xN` beside recipe names for counts greater than one; when
+  `CraftedAmount` is greater than one, it shows `xN (Y total)`, where
+  `Y = N * CraftedAmount` (including `x1` for a single multi-output batch).
+  Ingredient requirements remain per-batch costs multiplied by `N`. Long output
+  names ellipsize before the count label, which is aligned to the bottom of the
+  header row near its divider.
 - Counts come from the local player's normal inventory only. They are
   informational; pinning does not reserve, move, or consume materials.
 - Keep unavailable or newly locked recipe keys in the pinned list. Render a
@@ -381,9 +441,11 @@ implementation:
   localized names, numeric item/cube IDs, or inventory counts.
 - Group duplicate costs before counting. For an item ingredient use the
   `CraftCost` item type; for a cube ingredient use cube type plus cube value.
-- Render `owned / required` for one craft. A zero requirement is not rendered
-  as an ingredient. A missing inventory service is an explicit unavailable
-  state, not a fabricated zero count.
+- Render the available inventory allocated to each ingredient row in pin-list
+  order as `allocated / required`. Keep allocations separate by item type or
+  cube type/value. A zero requirement is not rendered as an ingredient. A
+  missing inventory service is an explicit unavailable state, not a fabricated
+  zero count.
 - Refresh the visible panel immediately after a toggle and after inventory
   changes. If periodic refresh is required, use a small bounded cadence and
   stop it when the HUD/world is inactive.
@@ -395,9 +457,10 @@ implementation:
 1. **Injection spike:** manually prove that the native plugin can attach an
    interactive HUD container and one pin action to one recipe surface; verify
    rebuild/rebind does not duplicate controls or lose handlers.
-2. **Core slice:** pin one recipe, render grouped item and cube/value costs,
-   show accurate partial/zero/sufficient player-inventory counts, and verify
-   the corresponding progress-bar fill and 100% cap.
+2. **Core slice:** pin recipes that share an item and cube/value cost, render
+   grouped costs, and verify inventory is allocated in pin-list order: two
+   copper wires fill the first recipe requiring two, while four fill both
+   recipes. Check partial/zero/sufficient counts and the progress-bar cap.
 3. **Surface adapters:** add and test self-crafting, manufacturing, and
    handbook controls independently. The manufacturing Help and Reminder
    actions must still work.
@@ -435,21 +498,34 @@ must recover when the built-in document tree is rebound.
 1. Manually verify `Pin +1` stays visible and increments `x1` to `x2`; confirm
    the Unpin action decrements the count and removes the row at zero. Check the
    multiplied component totals and progress bar.
-2. Verify Handbook Unpin decrements the same recipe and removes it at zero;
+2. Pin two recipes that each require two copper wires. Verify two wires fill
+   only the first recipe's bar, then four wires fill both bars. Repeat with a
+   shared cube/value ingredient and confirm allocation is independent per
+   ingredient type.
+3. Verify Handbook Unpin decrements the same recipe and removes it at zero;
    check a Research Assembler machine page and another RecipeSet-backed
    machine-output page for one button pair per output; confirm a page without
    recipes has no added controls and that Handbook and Reminder still work.
    The user has confirmed placement on a multi-recipe material page and
    Simplified Experimental Pod; the latest log records a successful Pin
    callback.
-3. Verify a short recipe list only takes its content height, a long list grows
-   up to the HUD bottom and scrolls without overlap, the two headings are
-   absent, and the crafting controls remain correctly positioned after
-   changing recipes and rebuilding the Toolkit. Confirm `Unpin All` appears
-   in Self-Craft and manufacturing when any recipe is pinned, clears all of
-   them, and disappears afterward.
-4. If another crafter uses a different UI, identify that specific screen and
+4. Verify a short recipe list only takes its content height, a long list grows
+   up to the HUD bottom and scrolls without overlap, and long output names
+   ellipsize without covering the count label, which sits near the divider.
+   Confirm the two headings are absent and the crafting controls remain
+   correctly positioned after changing recipes and rebuilding the Toolkit.
+   `Pin +1` should stay in place as pin state changes, with `Unpin All` at the
+   far left; confirm it appears when any recipe is pinned, clears all pins,
+   and disappears afterward.
+5. Pin a manufacturing recipe, produce completed output, aim at the plant and
+   press Q (the `Extract` action). Confirm the pin decreases only after the
+   output reaches inventory, by the number of complete recipe yields
+   collected.
+6. If another crafter uses a different UI, identify that specific screen and
    add a dedicated adapter rather than assuming it shares this Toolkit.
+7. For a recipe with `CraftedAmount` 9, verify one batch shows `x1 (9 total)`
+   and two show `x2 (18 total)`. Confirm ingredient requirements still scale
+   by batch count, and collecting nine outputs removes one pinned batch.
 
 ## First Workshop submission
 
@@ -491,9 +567,9 @@ version folder's contents as the item content.
   and Handbook control placement on a multi-recipe material page. The latest
   log records a Pin callback without a mod exception. Machine-output Handbook
   controls, `Unpin All`, manual Unpin/decrement, automatic decrement after
-  output collection, no-recipe pages, crafter screens that bypass the shared
-  Toolkit, legacy Handbook support, multiplayer behavior, and persistence are
-  not verified.
+  output collection, no-recipe pages, recipe controls on crafter screens that
+  bypass the shared Toolkit, legacy Handbook support, multiplayer behavior,
+  and persistence are not verified.
 
 ## Research sources
 
@@ -501,6 +577,13 @@ version folder's contents as the item content.
 `Assembly-CSharp.dll` was inspected with REA without loading or executing game
 code. The current plugin/HUD observations and earlier recipe, inventory,
 handbook, and manufacturing observations are static evidence only.
+
+For multi-output recipe counts, REA confirmed `CraftData.CraftedAmount` is an
+`Int32` field in the inspected Phoenix assembly (SHA-256
+`b2082c43c0fe499dd3fa9839ffd91f9556fdacdab2362dbe4f680b22114abbdd`,
+Evidence `ev_b6834958e590eb8c569f4ce4b7f3e55574e02a39a45a51c258a5882ff601f7bc`).
+The displayed total is derived from that per-batch output yield; it does not
+multiply ingredient costs by the output count.
 
 REA's 2026-12-20 managed inspection confirms that `FortressCraftMod` derives
 from `UnityEngine.MonoBehaviour`, and that `MissionManager` creates a
