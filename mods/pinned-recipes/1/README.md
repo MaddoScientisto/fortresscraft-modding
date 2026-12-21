@@ -8,7 +8,9 @@ and your current inventory.
 ## Features
 
 - Add or remove recipe pins from Self-Craft, manufacturing, and Toolkit
-  Handbook material pages.
+  Handbook material and machine-output pages.
+- Clear every recipe pin at once with `Unpin All` from Self-Craft or
+  manufacturing.
 - View pinned recipes, ingredient requirements, inventory counts, and
   progress in a HUD panel.
 - Pin counts are per recipe, so pinning the same recipe more than once
@@ -38,7 +40,9 @@ appear on a multi-recipe page, and a Pin action can be triggered.
 The following are not yet verified:
 
 - Unpin/decrement behavior, including removing a recipe when its count reaches
-  zero.
+  zero, and `Unpin All` clearing the crafting UI's entire pin list.
+- Handbook control placement on machine-output pages, including Research
+  Assembler outputs.
 - Ingredient totals and progress when a recipe is pinned multiple times.
 - Handbook pages with no recipes, and behavior after changing recipes or
   rebuilding the interface.
