@@ -379,6 +379,17 @@ must recover when the built-in document tree is rebound.
 4. If another crafter uses a different UI, identify that specific screen and
    add a dedicated adapter rather than assuming it shares this Toolkit.
 
+## First Workshop submission
+
+Phoenix's localized Workshop message directs first-time submission to the
+world-select screen. If the Workshop action instead shows the author
+instructions, Phoenix is checking the local `MyAuthorIds.txt` allowlist. It
+compares each line against the prefix before the first `.` in the mod's `Id`;
+for `MaddoScientisto.PinnedRecipes`, that prefix is `MaddoScientisto`, not a
+numeric Steam ID. The file belongs in the local Mods root, not in the mod's
+Workshop payload. This flow is statically verified but has not been tested
+end-to-end in-game.
+
 ## Open questions and verification gaps
 
 - Client-local persistence and locked/missing-recipe presentation remain

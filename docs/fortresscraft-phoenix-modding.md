@@ -89,6 +89,18 @@ the Workshop ID it creates for future updates, and confirm the final item
 visibility on Steam. Exact menu labels and a successful end-to-end upload have
 not been manually verified.
 
+The localized `Workshop_Not_A_Workshop_Mod` message says submission must be
+started from the world-select screen. The separate
+`Workshop_Author_Instructions` message is the author-allowlist gate:
+`ModManager.PerformDefaultWorkshopAction` derives the author prefix from the
+mod ID (the portion before the first `.`), reads lines from
+`MyAuthorIds.txt` under `ModManager.GetModPath()` (the local Mods root), and
+checks for that prefix. This is a local allowlist, not the numeric Steam ID
+and not part of the Workshop payload. For example, an ID like
+`AuthorName.ModName` requires `AuthorName` as a line in that file. These
+conditions are established by static inspection; an end-to-end upload has not
+been manually tested.
+
 ## Unity AssetBundles and rendering
 
 The native plugin loader loads `plugin_*.dll`; this does not imply that Phoenix
