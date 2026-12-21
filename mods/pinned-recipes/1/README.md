@@ -1,0 +1,73 @@
+# Pinned Recipes for FortressCraft: Phoenix
+
+**Release 0.1 — experimental; not fully tested**
+
+Pin recipes while playing and keep an at-a-glance view of their ingredients
+and your current inventory.
+
+## Features
+
+- Add or remove recipe pins from Self-Craft, manufacturing, and Toolkit
+  Handbook material pages.
+- View pinned recipes, ingredient requirements, inventory counts, and
+  progress in a HUD panel.
+- Pin counts are per recipe, so pinning the same recipe more than once
+  increases the displayed ingredient totals.
+- The panel is informational only: it does not craft, reserve, move, or
+  consume items.
+
+## Requirements and compatibility
+
+- FortressCraft: Phoenix with its native mod manager.
+- No external mod loader is required.
+- Built for the Phoenix build used during development. Compatibility with
+  other game builds has not been verified.
+
+## Install
+
+Subscribe to this Workshop item, restart Phoenix if needed, and enable
+**Pinned Recipes** for the world. If Phoenix displays a plugin security
+confirmation, review the plugin before approving it.
+
+## Limitations and testing
+
+This is an early release and has not been fully tested. Limited testing has
+confirmed that the panel and inventory counts display, the Handbook controls
+appear on a multi-recipe page, and a Pin action can be triggered.
+
+The following are not yet verified:
+
+- Unpin/decrement behavior, including removing a recipe when its count reaches
+  zero.
+- Ingredient totals and progress when a recipe is pinned multiple times.
+- Handbook pages with no recipes, and behavior after changing recipes or
+  rebuilding the interface.
+- Older crafting or Handbook screens that do not use Phoenix's shared Toolkit.
+- Multiplayer behavior and compatibility with other Phoenix builds.
+
+Pins are held in memory only; they do not persist across worlds or game
+restarts. The mod does not automatically decrement a pin when crafted items
+are retrieved.
+
+## Troubleshooting and bug reports
+
+Make sure the mod is enabled for the world and review any plugin security
+confirmation. For problems, please [report a bug on GitHub
+Issues](https://github.com/MaddoScientisto/fortresscraft-modding/issues).
+Include the Phoenix version, steps to reproduce, expected and actual behavior,
+and relevant `Player.log` details:
+
+```text
+%USERPROFILE%\AppData\LocalLow\ProjectorGames\FortressCraftPhoenix\Player.log
+```
+
+## Source, disclosure, and permission
+
+- Source code: [MaddoScientisto/fortresscraft-modding](https://github.com/MaddoScientisto/fortresscraft-modding)
+- Disclosure: Agents were used to write the code.
+- Permission is granted for partial or total usage of the code in the original
+  game.
+
+## Changelog
+
+- **0.1** — Initial experimental release.
