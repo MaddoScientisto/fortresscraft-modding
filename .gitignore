@@ -35,8 +35,8 @@ mods/**/plugin_*.dll
 *.swp
 *~
 
-# Generated Ghidra project data
-analysis/**/project/
+# Local analysis data
+/analysis/
 *.gpr
 *.rep/
 
