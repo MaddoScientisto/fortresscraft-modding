@@ -12,8 +12,24 @@
         <Amount>1</Amount>
       </CraftCost>
     </Costs>
-    <Description>Craft a sign that displays a manually selected icon.</Description>
-    <Hint>Interact with the placed sign to choose its icon.</Hint>
+    <Description>Craft a sign that displays a selected icon or an adjacent hopper item.</Description>
+    <Hint>Interact with the placed sign to choose its icon and display modes.</Hint>
+    <CanCraftAnywhere>true</CanCraftAnywhere>
+  </CraftData>
+  <CraftData>
+    <Key>MaddoScientisto.HopperProjectorRecipe</Key>
+    <Category>consumables</Category>
+    <Tier>0</Tier>
+    <CraftedKey>MaddoScientisto.HopperProjector</CraftedKey>
+    <CraftedAmount>1</CraftedAmount>
+    <Costs>
+      <CraftCost>
+        <Key>TinPlate</Key>
+        <Amount>1</Amount>
+      </CraftCost>
+    </Costs>
+    <Description>Craft a projector that displays the first item from an adjacent hopper in a holographic beam.</Description>
+    <Hint>Place it next to a hopper to project its first stored item.</Hint>
     <CanCraftAnywhere>true</CanCraftAnywhere>
   </CraftData>
 </ArrayOfCraftData>

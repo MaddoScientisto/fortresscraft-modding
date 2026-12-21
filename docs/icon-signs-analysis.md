@@ -1,25 +1,20 @@
 # Icon Signs for FortressCraft: Phoenix - Feasibility Analysis
 
-**Status:** Version 1 package and plugin source are implemented and build
-against the installed Phoenix assemblies. The user manually confirmed that
-the picker works and the icon renders, but reported it was extremely small.
-The next build showed no icon; its log recorded a zero-sized face because
-visual cleanup reset the measured face dimensions before mesh creation. Cleanup
-has been split so the new mesh retains its measured size. The fix builds, but
-the user still reported no visible icon. The latest log now records a nonzero
-`0.94 x 0.74` face, so the remaining issue was not surface measurement.
-Rendering has been returned to the TextMesh-anchored placement that was
-previously visible, while compensating its small inherited scale for both
-quad size and face offset. The user identified that the icon could still be
-inside the sign model. The latest screenshot showed the icon on the back of
-the sign, upside down, and pixelated. The next screenshot showed a black
-square. The latest `Player.log` traced it to an attempted clone of the
-non-readable icon atlas; the renderer now uses the original texture directly.
-The log measured the selected source cell at 64 x 64 pixels, so the atlas
-itself limits sharpness when enlarged. Static inspection also found that
-Phoenix's default `SegmentEntity.ShouldSave()` is false; `ModIconSign` now
-overrides it to include nonempty selections. The build succeeds, but texture
-rendering and save/reload still need manual verification.
+**Status:** The mod includes a manual icon picker, persistent upright and
+hopper display modes for signs, and an experimental hopper projector with a
+plugin-generated translucent blue frustum beam. The latest Phoenix log traced
+the picker errors to `FetchEntity` being called on adjacent Air cells. The
+shared lookup now checks the live cube against Phoenix's `StorageHopper`
+terrain entry before fetching an entity, and checks below the sign/projector
+first. Phoenix calls `OnUpdateRotation` from `NodeWorkerThread` during a sign
+rotation, so the override now only updates flags and schedules a Unity update;
+it no longer calls Unity component APIs from that worker thread. The sign uses
+a horizontal UV correction and matching count-text correction after the user
+reported both remained mirrored. The projector billboard now faces the full
+player-camera direction while keeping world up, and its smaller outlined count
+is placed in the lower-right corner. The projector uses the `Transparent`
+terrain layer and low-alpha atlas tile 728 for its top. These visual changes
+still require the user's manual in-game test.
 
 **Conclusion:** Feasible as a native Phoenix mod, but not as XML alone. XML can
 define a craftable sign block and recipe; plugin code is needed to bind that
@@ -33,21 +28,40 @@ selection works and later confirmed the icon renders, but it was extremely
 small. The picker now reserves space above the quickbar and uses Phoenix's
 text-focus input rules; the sign quad now sizes itself from the rendered sign
 surface. These updates still need manual in-game verification.
+The experimental projector reads an adjacent hopper without changing its
+inventory and displays the first item's icon and stack count above an upright,
+player-facing billboard and holographic beam.
 
 ## Scope
 
-### Version 1
+### Icon Sign
 
 - Add one craftable, placeable sign.
 - Interacting with it opens a manual icon picker.
 - Selecting an icon changes what the sign displays.
-- No automatic behavior based on nearby machines.
+- Optional upright mode preserves the sign's horizontal facing while keeping
+  its model aligned with world up.
+- Optional hopper mode shows the first occupied item from a face-adjacent
+  hopper and overlays that stack's amount in a corner. It can only be enabled
+  while a hopper touches the sign, and it does not replace the manually
+  selected icon.
 
-### Future idea, not part of version 1
+### Experimental Hopper Holographic Projector
 
-When attached to a hopper, show all item types in that hopper and their
-amounts. This would need a separate design for detecting the hopper, reading
-its changing contents, and presenting multiple entries.
+- Add a separate craftable projector with a plugin-generated beam.
+- When face-adjacent to a hopper, show the first occupied item slot's icon and
+  stack count.
+- Keep the projection upright and turn it toward the local player's camera.
+- Render a translucent blue, narrow-bottom/wide-top frustum without end caps.
+- Show only the first occupied slot; displaying all other slots is out of
+  scope for this experiment.
+
+### Future expansion
+
+Show all item types in a hopper and their amounts. The current sign and
+projector modes display only the first occupied stack and its amount; showing
+every stack would require a multiple-entry display and decisions about
+combining repeated item types.
 
 ## What the installed build establishes
 
@@ -88,12 +102,111 @@ and `UnityEngine.Rect`); `EnsureLookup` builds a name-to-UV lookup from those
 fields, and `Bind` accepts an icon-name string. Version 1 enumerates usable
 entries for picker thumbnails and the sign face.
 
+For the craftable blocks' own UI icons, the inspected Phoenix loader supports
+PNG files in the mod version's `BlockPreview` folder. It uses each filename
+stem as an icon key, and `ResearchIconAtlas.Resolve` looks up custom textures
+before the built-in atlas. This package now supplies transparent 64x64 PNGs
+named `MaddoScientisto.IconSign.png` and
+`MaddoScientisto.HopperProjector.png`; the terrain and value entries use the
+matching `IconName` keys. `GUITexture` remains the separate terrain-atlas
+placeholder. This loader contract is statically verified; the new item icons
+still need in-game verification.
+
 This does not yet prove that the atlas contains every icon a player might mean
 by "any icon" (for example, icons contributed by other mods), that every entry
 is valid for world rendering, or that the atlas resource is ready at every
 point in the plugin lifecycle. The selector targets entries present in the
 loaded atlas and reports unavailable atlas data rather than silently
 substituting an icon.
+
+### Experimental hopper projector route
+
+Static inspection of the installed assembly identified the hopper entity as
+`StorageHopper` (`eSegmentEntity.StorageHopper`). Its public
+`maItemInventory` field is an `ItemBase[]`. Phoenix also has
+`PeekFirstInventoryItem()`, but that method is assembly-internal and cannot be
+called from the plugin assembly. Its CIL walks `maItemInventory` from index
+zero and returns the first non-null entry; the mod uses the same read-only
+scan. `Util.GetIconAndCount` supplies the atlas icon key for that item.
+
+The sign and projector check the six face-adjacent cells, including
+neighboring segments, with the cell directly below first and then the other
+five faces. Before fetching an entity, the lookup compares the live cube to
+the runtime cube ID resolved from Phoenix's `StorageHopper` terrain key. The
+installed terrain data places the standard, logistics, mini, cryo,
+directional, and ore hoppers in that cube family; these variants share the
+`StorageHopper` entity type. If multiple hoppers touch the object, the first
+non-empty hopper in that order supplies the item. The projector display is
+initially refreshed from `UnityUpdate`, then refreshed during low-frequency
+entity updates, and is not stored separately from the hopper's contents.
+Saved sign hopper mode clears its runtime item cache and now triggers a
+one-shot inventory refresh from `UnityUpdate` after its data and model are
+available, with low-frequency updates continuing to track later inventory
+changes. The
+billboard uses
+`WorldScript.instance.localPlayerInstance.PlayerCamera` and world-up
+orientation, so it remains upright while turning toward the player. These are
+static code/API findings; they do not prove the visual result or update timing
+in a running game.
+
+The projector terrain entry sets `hasObject` true but omits `ObjectName`, so
+Phoenix treats its voxel as object-backed without requesting a built-in sign
+model. It retains `isSolid=false` and `isPassable=true`, matching the
+selection-relevant flags on the icon sign. `ModHopperProjector` creates an
+empty anchor at Phoenix's `WorldFrustrum.GetCoordsToUnity(x, y, z)` position
+plus the half-cell offset. This matches the installed
+`SpawnableObjectManagerScript.InstantiateObject` path, which adds
+`(0.5, 0.5, 0.5)` before handing the position to `TryFinishSpawn`. The beam is
+parented to that anchor, starts 0.75 units below its center, and is 0.25 units
+tall, putting its top at the block bottom; the icon's lower edge sits 0.04
+units above the beam top. The projector terrain entry uses the `Transparent` layer and Atlas1 tile 728,
+a low-alpha terrain-atlas tile not referenced by the installed terrain data,
+instead of the visibly textured tile 192. Static inspection of the shipped
+atlas found tile 728's alpha channel has a maximum value of 65/255; whether it
+is visually absent in-game remains unverified. The beam stays world-upright
+while the icon billboard faces the local player camera with world up. When no
+item is found, the plugin logs
+whether no adjacent hopper was found or all adjacent hoppers were empty.
+These assembly and source-code facts verify the configured placement math;
+beam rendering, transparency, visual alignment, and in-game occlusion still
+require manual testing.
+
+Static inspection of the installed Phoenix `CubeHelper.IsCubeSelectable`
+shows it accepts a cube with `hasObject=true` before falling back to the
+`isSolid` test. `PlayerBlockPicker.PickBlock` then resolves the entity at the
+selected voxel with `Segment.SearchEntity`. This is the better fit for the
+projector: the object-backed voxel is targetable without creating the visible
+solid terrain cube from the previous workaround, and `isPassable=true` is
+retained for player traversal. No separate Unity collider is involved in this
+picker path. The user confirmed that Build Gun removal clears the projector's
+visual; player traversal has not been separately confirmed.
+
+When no item is found, whether because adjacent hoppers are empty or no hopper
+is present, the projector keeps the blue beam visible, hides the item quad, and
+displays `x0`. The user confirmed in-game that this marker remains visible with
+no adjacent hopper.
+
+Static inspection of Phoenix's `EntityManager.DeleteEntity` shows it invokes
+`CleanUp` and `OnDelete`, clears `mWrapper` when present, then removes the
+entity; it does not call `DropGameObject`. The projector's anchor is a separate
+Unity object rather than `mWrapper`, so its existing `DropGameObject` override
+could not clean up the hologram when the voxel was destroyed. The projector
+now queues cleanup from `OnDelete` for the plugin's Unity `Update` callback,
+and ignores later spawn/update requests. The user confirmed that removing the
+projector clears the hologram. Player traversal and detailed log results were
+not reported.
+
+The latest `Player.log` recorded
+`UnityException: Internal_CreateGameObject can only be called from the main
+thread` during segment rendering. The stack was
+`SegmentMeshRenderer.RenderSegment` →
+`SegmentEntity.RequestGameObject` →
+`ModHopperProjector.SpawnGameObject` →
+`EnsureAnchor`, where `new GameObject` ran on the render worker. The override
+now only marks the projection for refresh and requests Unity/low-frequency
+updates; anchor and mesh creation is deferred to `UnityUpdate`. The plugin
+builds, and the user later confirmed the projector works in-game. The user did
+not separately report whether the log contained this exception.
 
 ### Interaction UI
 
@@ -122,6 +235,10 @@ namespaced UI input rule and calls Phoenix's `UIManager.EditingTextField()`;
 blur or close removes the rule and calls `TextFieldSubmit()`. This follows the
 focus lifecycle used by the built-in crafter Toolkit search fields so typed
 keys such as `E` are not handled as gameplay interactions.
+The panel also adds UI Toolkit toggles for upright and hopper modes. The
+hopper toggle is disabled unless a face-adjacent hopper is found; if an
+already-enabled mode loses its hopper, the toggle remains enabled so it can be
+turned off. Enabling the mode is checked again by the entity.
 
 ### World-space sign display and stored choice
 
@@ -151,53 +268,55 @@ black square. That clone has been removed; the material now uses the original
 atlas texture directly. The latest log showed a 64 x 64 pixel source cell, so
 the atlas resolution itself limits detail when enlarged.
 
+The latest upright-mode implementation uses the built-in sign TextMesh's
+face-relative rotation to align the sign face with world up while preserving
+its horizontal heading; the previous root-forward-only approach did not
+produce the user's expected visible result. In hopper mode, a separate
+world-space TextMesh overlays the current stack size at the icon's lower-right
+corner. Both changes still need the user's manual confirmation.
+
 The selected key was already encoded in `Write`/`Read`, but Phoenix's
 `SegmentEntity.ShouldSave()` returns false by default. The shipped `Sign`
-overrides this gate, so `ModIconSign` now requests serialization whenever a
-nonempty icon is selected. `MarkDirtyDelayed` schedules a delayed segment save
-in the inspected assembly. The build succeeds with zero warnings and errors;
-texture rendering and save/reload still require manual verification.
-Shader, orientation, UV direction, and networking also need verification.
+overrides this gate, so `ModIconSign` requests serialization whenever an icon
+or either mode is selected. Version 1 appends the two mode booleans to the
+icon-only version 0 payload, preserving old saves. `MarkDirtyDelayed`
+schedules a delayed segment save in the inspected assembly. Mode persistence,
+texture rendering, and networking still require manual verification.
 The current shipped sign uses terrain texture index `44`; the mod uses that
 Phoenix value as its static terrain placeholder and lets the plugin draw the
 per-instance icon.
 
-## Recommended version 1 shape
+## Implemented package shape
 
-1. **Data:** `mods/icon-signs/1` defines `MaddoScientisto.IconSign` and a
-   Manufacturer recipe for one Tin Plate, matching the shipped sign's current
-   recipe category and cost. Phoenix assigns the numeric IDs.
-2. **Entity:** `IconSignsPlugin` registers the new key and creates
-   `ModIconSign`, which derives from Phoenix's `MachineEntity`, uses the
-   generic `Mod` entity type, and spawns the built-in sign model. The machine
-   base is required for Phoenix's registered mod-UI lookup.
-3. **Picker:** `IconSignWindow` opens an injected UI Toolkit overlay with a
-   searchable, scrollable wrapping grid of all usable atlas entries. Selecting
-   a tile passes its stable icon key to `ModIconSign.TrySetIcon`.
-4. **Display:** `ModIconSign` attaches an atlas-textured quad to the built-in
-   sign text transform and hides the text itself.
-5. **Persistence:** `ModIconSign` serializes the selected key as a string,
-   returns true from `ShouldSave` when one is selected, and sends it in a
-   boolean-prefixed network update. Save/reload and multiplayer behavior still
-   need manual verification.
+1. **Data:** `mods/icon-signs/1` defines unique keys for the sign and projector
+   and recipes in the existing `ManufacturerRecipes.xml` set. Phoenix assigns
+   the numeric IDs.
+2. **Entity dispatch:** `IconSignsPlugin` obtains both runtime cube IDs from
+   their `TerrainDataEntry.CubeType` records and dispatches to the corresponding
+   entity.
+3. **Sign:** `ModIconSign` retains the manual picker and world-space display,
+   with versioned persistence and network updates for the icon and both modes.
+4. **Projector:** `ModHopperProjector` creates a model-free anchor using
+   Phoenix's world-frustum coordinate conversion, scans adjacent
+   `StorageHopper` entities, reads the first non-null public inventory-array
+   entry, and displays its atlas icon and stack count above a plugin-generated
+   blue frustum. The beam starts at block-bottom height and is 0.25 blocks tall.
+   `HopperInventoryLookup` shares the read-only hopper scan.
 
 The plugin builds against the installed Phoenix managed assemblies with zero
 warnings or errors, and the existing Mods symlink resolves to the rebuilt
-package DLL. No game launch or runtime verification has been performed.
+package DLL. The user must still verify upright orientation, the hopper amount
+label, and the projector in-game.
 
-## Future hopper mode
+## Future multi-item hopper display
 
-Keep hopper-driven display out of version 1. Before implementing it, decide:
+The first projector experiment shows the icon and amount for only the first
+occupied slot. Before expanding it to all hopper contents, decide:
 
-- What "attached" means: adjacent face, any neighboring side, or another
-  explicit connection.
-- What to show when multiple hoppers qualify.
-- Whether repeated stacks of the same item are combined into one item/count
-  row or shown separately.
-- How the display refreshes when hopper contents change, including segment
-  unload/reload and multiplayer updates.
-- Whether automatic mode takes precedence over the manually selected icon,
-  and how a player returns to manual mode.
+- Whether repeated stacks of the same item should be combined.
+- How to arrange multiple projected icons without obscuring one another.
+- Whether the low-frequency refresh is responsive enough in practice.
+- How to handle multiplayer update timing and unloaded neighboring segments.
 
 The future view should remain read-only. It must not take, reserve, or move
 items from the hopper.
@@ -208,12 +327,24 @@ items from the hopper.
   and does typing `E` in Search leave the picker open and focused?
 - Does the Toolkit overlay handle scrolling, search, and selection correctly
   throughout world/UI lifecycle changes?
-- Does the quad render on the intended sign face, upright and with acceptable
-  quality? The latest change selects the nearer projected renderer bound,
-  corrects its orientation and UVs, and smooths point-filtered world sampling;
-  it has not yet been tested in-game.
-- Does a saved key restore its icon after reload, and does the built-in sign
+- Does the quad render on the intended sign face, upright, not horizontally
+  mirrored, and with acceptable quality? It follows the built-in TextMesh's
+  front-facing plane and applies a horizontal UV correction; it has not yet
+  been tested in-game.
+- Does upright mode keep the actual sign face vertical while preserving its
+  horizontal heading after using Phoenix's rotation button, and can hopper
+  mode be enabled only when the sign touches a hopper?
+- Does the hopper amount label render as readable white text with a black
+  outline in the icon's lower-right corner, track stack-size changes, and stay
+  hidden in manual mode?
+- Do the icon and both mode settings restore after reload, and does the
   network update keep multiplayer clients synchronized?
+- Does the projector find each installed hopper variant across segment
+  boundaries, prefer the hopper directly below, update its icon and count when
+  the first occupied slot changes, and render the transparent beam without
+  occluding its billboard? Does the beam top meet the block bottom, and does
+  the transparent terrain layer with low-alpha tile 728 remove the unexpected
+  top-down artifact?
 - What should happen if a saved icon key no longer resolves after a game or
   mod update?
 
@@ -235,9 +366,9 @@ The user confirmed the icon had been visible but extremely small, then reported
 that it disappeared after the sizing change. The first log showed a zero-size
 quad, traced to cleanup resetting the measured dimensions before mesh
 creation. A later log showed a nonzero face while the user still saw no icon.
-The latest build restores the TextMesh-anchored placement with compensated
-scale and offset, and places the quad on the renderer-bound surface nearest
-that anchor. The current orientation, UV, and filtering changes need manual
+The latest build places the quad just beyond the front-facing TextMesh plane,
+uses Phoenix's current rotation flags for upright heading, and applies a
+horizontal UV correction. The orientation and placement changes need manual
 retesting with the picker.
 
 - Craft the sign through the selected recipe set and place it in a disposable
@@ -250,8 +381,30 @@ retesting with the picker.
 - Confirm that the chosen icon fills most of the sign board without covering
   its frame, in the expected orientation, and that selecting another icon
   replaces it.
-- Save, reload, and confirm the same icon is restored.
-- Check the current game log for entity, UI, atlas, or rendering errors.
+- Enable upright mode on a tilted placement, use the rotation button, and
+  verify there is no console exception, the sign stays upright, changes
+  horizontal heading, and keeps its icon and amount text readable.
+- Verify hopper mode is disabled when no hopper touches the sign, enabled for
+  each installed hopper variant, and shows the first occupied item and its
+  amount from the hopper below before checking other faces. Change that stack's
+  amount and verify the corner label updates. Remove the hopper and verify
+  that the mode can still be switched off and the manual icon returns.
+- Save, reload, and confirm the icon and both mode settings are restored.
+- With saved hopper mode enabled, confirm the first hopper item's icon and
+  amount appear immediately after reloading, without toggling the setting.
+- Craft the Hopper Holographic Projector, place it face-adjacent to a hopper,
+  and verify there is no sign model, the blue beam's top aligns with the
+  block's bottom and it is one-quarter block tall, and the first occupied
+  item's icon and amount appear above it. Change the stack size and verify the
+  smaller count updates in the lower-right corner. Check the projector from
+  above for an unexpected top-face texture.
+  Move around it and confirm the projection stays upright and turns toward
+  the player. Change the hopper's first occupied slot and then empty the
+  hopper; confirm the icon updates and disappears respectively. If the
+  projector remains invisible, record its new log state (no adjacent hopper,
+  empty adjacent hopper, asset error, or successful display) for diagnosis.
+- Check the new game log for entity, UI, atlas, rendering, or repeated
+  sign-face errors.
 - If multiplayer is in scope, verify that another player sees the same
   selection after an update and after joining/reloading.
 

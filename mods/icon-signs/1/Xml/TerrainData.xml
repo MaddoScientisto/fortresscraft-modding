@@ -3,7 +3,8 @@
   <TerrainDataEntry>
     <Key>MaddoScientisto.IconSign</Key>
     <Name>Icon Sign</Name>
-    <Description>A sign whose displayed icon can be selected manually.</Description>
+    <Description>A sign whose icon can be selected manually, kept upright, or linked to an adjacent hopper.</Description>
+    <IconName>MaddoScientisto.IconSign</IconName>
     <LayerType>PrimaryTerrain</LayerType>
     <TopTexture>44</TopTexture>
     <SideTexture>44</SideTexture>
@@ -24,7 +25,41 @@
       <ValueEntry>
         <Key>MaddoScientisto.IconSign</Key>
         <Name>Icon Sign</Name>
+        <IconName>MaddoScientisto.IconSign</IconName>
         <ObjectName>Sign</ObjectName>
+      </ValueEntry>
+    </Values>
+    <tags>
+      <tag>Voxel</tag>
+      <tag>Machinery</tag>
+    </tags>
+  </TerrainDataEntry>
+  <TerrainDataEntry>
+    <Key>MaddoScientisto.HopperProjector</Key>
+    <Name>Hopper Holographic Projector</Name>
+    <Description>Projects the first item in an adjacent hopper as a player-facing icon inside a holographic beam.</Description>
+    <IconName>MaddoScientisto.HopperProjector</IconName>
+    <LayerType>Transparent</LayerType>
+    <TopTexture>728</TopTexture>
+    <SideTexture>44</SideTexture>
+    <BottomTexture>44</BottomTexture>
+    <GUITexture>44</GUITexture>
+    <isSolid>false</isSolid>
+    <isTransparent>true</isTransparent>
+    <isHollow>false</isHollow>
+    <isGlass>false</isGlass>
+    <isPassable>true</isPassable>
+    <hasObject>true</hasObject>
+    <hasEntity>true</hasEntity>
+    <Category>Machine</Category>
+    <AudioWalkType>Metal</AudioWalkType>
+    <AudioBuildType>Dirt</AudioBuildType>
+    <AudioDestroyType>None</AudioDestroyType>
+    <Values>
+      <ValueEntry>
+        <Key>MaddoScientisto.HopperProjector</Key>
+        <Name>Hopper Holographic Projector</Name>
+        <IconName>MaddoScientisto.HopperProjector</IconName>
       </ValueEntry>
     </Values>
     <tags>

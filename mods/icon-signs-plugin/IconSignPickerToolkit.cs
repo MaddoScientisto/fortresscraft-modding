@@ -29,11 +29,15 @@ internal sealed class IconSignPickerToolkit : IDisposable
     private ScrollView mIconGrid;
     private TextField mSearchField;
     private Label mCurrentIconLabel;
+    private Toggle mUprightToggle;
+    private Toggle mHopperModeToggle;
+    private Label mHopperModeHint;
     private Label mResultCountLabel;
     private Label mStatusLabel;
     private ModIconSign mSign;
     private bool mDisposed;
     private bool mEditingSearch;
+    private float mNextModeRefreshTime;
 
     private IconSignPickerToolkit(
         ModIconSign sign,
@@ -55,6 +59,19 @@ internal sealed class IconSignPickerToolkit : IDisposable
         && mOverlay != null
         && mOverlay.parent == mDocumentRoot
         && mOverlay.panel != null;
+
+    public void Update()
+    {
+        if (mDisposed
+            || mHopperModeToggle == null
+            || Time.unscaledTime < mNextModeRefreshTime)
+        {
+            return;
+        }
+
+        mNextModeRefreshTime = Time.unscaledTime + 0.5f;
+        RefreshModeControls();
+    }
 
     public static bool TryCreate(
         ModIconSign sign,
@@ -120,6 +137,9 @@ internal sealed class IconSignPickerToolkit : IDisposable
         mIconGrid = null;
         mSearchField = null;
         mCurrentIconLabel = null;
+        mUprightToggle = null;
+        mHopperModeToggle = null;
+        mHopperModeHint = null;
         mResultCountLabel = null;
         mStatusLabel = null;
         mSign = null;
@@ -224,6 +244,53 @@ internal sealed class IconSignPickerToolkit : IDisposable
         mCurrentIconLabel.style.marginBottom = 10f;
         panel.Add(mCurrentIconLabel);
         UpdateCurrentIconLabel();
+
+        VisualElement modeOptions = new VisualElement();
+        modeOptions.style.flexDirection = FlexDirection.Column;
+        modeOptions.style.marginBottom = 8f;
+        panel.Add(modeOptions);
+
+        mUprightToggle = new Toggle("Keep sign upright")
+        {
+            value = mSign.UprightMode
+        };
+        mUprightToggle.style.color = Color.white;
+        mUprightToggle.style.fontSize = 13f;
+        mUprightToggle.RegisterValueChangedCallback(evt =>
+        {
+            if (!mSign.TrySetUprightMode(evt.newValue))
+            {
+                mUprightToggle.SetValueWithoutNotify(mSign.UprightMode);
+            }
+
+            UpdateCurrentIconLabel();
+        });
+        modeOptions.Add(mUprightToggle);
+
+        mHopperModeToggle = new Toggle("Show first item from adjacent hopper")
+        {
+            value = mSign.HopperMode
+        };
+        mHopperModeToggle.style.color = Color.white;
+        mHopperModeToggle.style.fontSize = 13f;
+        mHopperModeToggle.RegisterValueChangedCallback(evt =>
+        {
+            if (!mSign.TrySetHopperMode(evt.newValue))
+            {
+                mHopperModeToggle.SetValueWithoutNotify(mSign.HopperMode);
+            }
+
+            RefreshModeControls();
+        });
+        modeOptions.Add(mHopperModeToggle);
+
+        mHopperModeHint = new Label();
+        mHopperModeHint.style.marginLeft = 24f;
+        mHopperModeHint.style.marginBottom = 4f;
+        mHopperModeHint.style.fontSize = 11f;
+        mHopperModeHint.style.color = SecondaryTextColor;
+        modeOptions.Add(mHopperModeHint);
+        RefreshModeControls();
 
         VisualElement searchRow = new VisualElement();
         searchRow.style.flexDirection = FlexDirection.Row;
@@ -422,10 +489,36 @@ internal sealed class IconSignPickerToolkit : IDisposable
 
     private void UpdateCurrentIconLabel()
     {
+        if (mSign == null || mCurrentIconLabel == null)
+        {
+            return;
+        }
+
         string selectedIcon = string.IsNullOrEmpty(mSign.SelectedIcon)
             ? "(none)"
             : mSign.SelectedIcon;
-        mCurrentIconLabel.text = $"Current icon: {selectedIcon}";
+        mCurrentIconLabel.text = mSign.HopperMode
+            ? $"Manual icon: {selectedIcon}; display follows the adjacent hopper."
+            : $"Current icon: {selectedIcon}";
+    }
+
+    private void RefreshModeControls()
+    {
+        if (mSign == null || mHopperModeToggle == null)
+        {
+            return;
+        }
+
+        bool hasAdjacentHopper = mSign.HasAdjacentHopper();
+        mUprightToggle?.SetValueWithoutNotify(mSign.UprightMode);
+        mHopperModeToggle.SetValueWithoutNotify(mSign.HopperMode);
+        mHopperModeToggle.SetEnabled(hasAdjacentHopper || mSign.HopperMode);
+        mHopperModeHint.text = hasAdjacentHopper
+            ? "Hopper mode is available while a hopper touches this sign."
+            : mSign.HopperMode
+                ? "No adjacent hopper detected. Turn this off to return to the manual icon."
+                : "Place the sign directly beside a hopper to enable this option.";
+        UpdateCurrentIconLabel();
     }
 
     private static void StyleActionButton(Button button, float width)

@@ -1,8 +1,10 @@
-# Icon Signs
+# Icon Signs and Hopper Projector
 
-A native FortressCraft: Phoenix mod that adds craftable signs with manually
-selectable icons from Phoenix's icon atlas. The picker is a searchable,
-scrollable UI Toolkit grid.
+A native FortressCraft: Phoenix mod with craftable signs that use manually
+selected icons from Phoenix's atlas or show the first item in an adjacent
+hopper, plus an experimental hopper projector with a blue holographic beam.
+Both features prefer a hopper directly below the sign/projector before
+checking the other face-adjacent cells.
 
 ## Install
 
@@ -13,5 +15,5 @@ follow the manual test in [`1/README.md`](./1/README.md).
 
 ## Version
 
-- `1` — Manual icon selection only. Hopper-driven display is a future idea and
-  is not implemented.
+- `1` — Manual icon selection, upright/hopper sign modes, and an experimental
+  hopper projector.
