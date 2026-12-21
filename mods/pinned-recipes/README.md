@@ -16,6 +16,9 @@ and your current inventory.
   and scrolls on overflow, up to the bottom of the screen.
 - Pin counts are per recipe, so pinning the same recipe more than once
   increases the displayed ingredient totals.
+- Successful output retrieval from the shared Toolkit manufacturing UI
+  automatically reduces the matching pin by the complete recipe batches
+  collected.
 - The panel is informational only: it does not craft, reserve, move, or
   consume items.
 
@@ -42,7 +45,8 @@ action can be triggered.
 The following are not yet verified:
 
 - Unpin/decrement behavior, including removing a recipe when its count reaches
-  zero, and `Unpin All` clearing the crafting UI's entire pin list.
+  zero; automatic decrement after output retrieval; and `Unpin All` clearing
+  the crafting UI's entire pin list.
 - Handbook control placement on machine-output pages, including Research
   Assembler outputs.
 - Ingredient totals and progress when a recipe is pinned multiple times.
@@ -54,8 +58,9 @@ The following are not yet verified:
 - Multiplayer behavior and compatibility with other Phoenix builds.
 
 Pins are held in memory only; they do not persist across worlds or game
-restarts. The mod does not automatically decrement a pin when crafted items
-are retrieved.
+restarts. Automatic decrement is attempted only after output removal and an
+inventory increase confirm collection. If the machine's output cannot be
+matched unambiguously to a pinned recipe, its pins are left unchanged.
 
 ## Troubleshooting and bug reports
 
@@ -80,5 +85,6 @@ and relevant `Player.log` details:
 - **0.2** — Added Handbook pin controls for machine-output recipes and fixed
   recipe-section matching; added `Unpin All` to Self-Craft and manufacturing;
   added machine icons and a content-sized HUD panel that scrolls on overflow,
-  up to the bottom of the screen.
+  up to the bottom of the screen; added automatic pin decrement after confirmed
+  Toolkit manufacturing output collection.
 - **0.1** — Initial experimental release.

@@ -7,6 +7,7 @@ using UnityEngine.UIElements;
 public sealed class PinnedRecipesPlugin : FortressCraftMod
 {
     private const float HudScanIntervalSeconds = 0.5f;
+    private const float OutputCollectionConfirmationTimeoutSeconds = 20f;
     private const string MissionStatusDocumentObjectName = "Mission Status (Toolkit)";
     private const string MissionStackName = "mission-stack";
     private const string PanelName = "maddoscientisto-pinned-recipes-panel";
@@ -87,6 +88,12 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
     private readonly List<PinnedRecipeEntry> pinnedRecipes = new List<PinnedRecipeEntry>();
     private readonly List<IngredientProgressRow> ingredientProgressRows =
         new List<IngredientProgressRow>();
+    private readonly List<ManufacturingOutputCollection> pendingManufacturingCollections =
+        new List<ManufacturingOutputCollection>();
+    private CraftingPanelLabel attachedManufacturingCollectPanel;
+    private ManufacturingPlantView attachedManufacturingCollectView;
+    private Action originalManufacturingCollectAction;
+    private Action wrappedManufacturingCollectAction;
     private VisualElement attachedCraftingRoot;
     private VisualElement attachedCraftingButtonParent;
     private Button attachedHandbookButton;
@@ -126,6 +133,7 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
 
     private void Update()
     {
+        UpdatePendingManufacturingCollections(Time.unscaledDeltaTime);
         scanCountdown -= Time.unscaledDeltaTime;
         if (scanCountdown > 0f)
         {
@@ -238,6 +246,7 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
         CraftingPanelLabel craftingPanel = CraftingPanelLabel.instance;
         if (craftingPanel == null)
         {
+            DetachManufacturingCollectAction();
             DetachCraftingButton();
             waitingForHandbookButtonLogged = false;
             waitingForSelectedRecipeLogged = false;
@@ -252,6 +261,7 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
                 missingToolkitPointerRootLogged = true;
             }
 
+            DetachManufacturingCollectAction();
             DetachCraftingButton();
             return;
         }
@@ -260,6 +270,7 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
             ToolkitPointerRootProperty.GetValue(craftingPanel, null) as VisualElement;
         if (root == null)
         {
+            DetachManufacturingCollectAction();
             DetachCraftingButton();
             waitingForHandbookButtonLogged = false;
             waitingForSelectedRecipeLogged = false;
@@ -268,6 +279,7 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
 
         missingToolkitPointerRootLogged = false;
         ManufacturingPlantView view = GetManufacturingView(craftingPanel);
+        AttachToManufacturingCollectAction(craftingPanel, view);
         Button handbookButton = view == null || ManufacturingHandbookButtonField == null
             ? null
             : ManufacturingHandbookButtonField.GetValue(view) as Button;
@@ -619,6 +631,405 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
         return surface == null ? null : surface.View;
     }
 
+    private void AttachToManufacturingCollectAction(
+        CraftingPanelLabel craftingPanel,
+        ManufacturingPlantView view)
+    {
+        Action collectAction = view == null ? null : view.Collect;
+        if (view == null || collectAction == null)
+        {
+            DetachManufacturingCollectAction();
+            return;
+        }
+
+        if (attachedManufacturingCollectPanel == craftingPanel &&
+            attachedManufacturingCollectView == view &&
+            ContainsAction(collectAction, wrappedManufacturingCollectAction))
+        {
+            return;
+        }
+
+        DetachManufacturingCollectAction();
+        Action wrappedAction = () =>
+        {
+            ManufacturingOutputCollection collection =
+                CaptureManufacturingOutputCollection(craftingPanel);
+            collectAction();
+            HandleManufacturingCollectAction(collection);
+        };
+        view.Collect = wrappedAction;
+        attachedManufacturingCollectPanel = craftingPanel;
+        attachedManufacturingCollectView = view;
+        originalManufacturingCollectAction = collectAction;
+        wrappedManufacturingCollectAction = wrappedAction;
+        Debug.Log("[Pinned Recipes] Attached to the Manufacturing Toolkit collect action.");
+    }
+
+    private void DetachManufacturingCollectAction()
+    {
+        if (attachedManufacturingCollectView != null &&
+            wrappedManufacturingCollectAction != null)
+        {
+            Action currentAction = attachedManufacturingCollectView.Collect;
+            if (ContainsAction(currentAction, wrappedManufacturingCollectAction))
+            {
+                Action remainingActions = (Action)Delegate.Remove(
+                    currentAction,
+                    wrappedManufacturingCollectAction);
+                attachedManufacturingCollectView.Collect = (Action)Delegate.Combine(
+                    originalManufacturingCollectAction,
+                    remainingActions);
+            }
+        }
+
+        attachedManufacturingCollectPanel = null;
+        attachedManufacturingCollectView = null;
+        originalManufacturingCollectAction = null;
+        wrappedManufacturingCollectAction = null;
+    }
+
+    private static bool ContainsAction(Action actions, Action target)
+    {
+        if (actions == null || target == null)
+        {
+            return false;
+        }
+
+        Delegate[] invocationList = actions.GetInvocationList();
+        for (int i = 0; i < invocationList.Length; i++)
+        {
+            if (invocationList[i].Equals(target))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private ManufacturingOutputCollection CaptureManufacturingOutputCollection(
+        CraftingPanelLabel craftingPanel)
+    {
+        ManufacturingPlant plant = craftingPanel == null ? null : craftingPanel.mSelectedPlant;
+        ItemBase output = plant == null ? null : plant.mOutputHopper;
+        if (output == null)
+        {
+            return null;
+        }
+
+        int outputQuantity = ItemManager.GetCurrentStackSize(output);
+        if (outputQuantity <= 0)
+        {
+            return null;
+        }
+
+        CraftData recipe = ResolveManufacturingOutputRecipe(plant, output);
+        if (recipe == null || GetPinnedCount(recipe.Key) <= 0)
+        {
+            return null;
+        }
+
+        if (recipe.CraftedAmount <= 0)
+        {
+            Debug.LogWarning(
+                "[Pinned Recipes] Cannot auto-unpin " + recipe.Key +
+                " because its output yield is not positive.");
+            return null;
+        }
+
+        int craftBatches = outputQuantity / recipe.CraftedAmount;
+        if (craftBatches <= 0)
+        {
+            Debug.LogWarning(
+                "[Pinned Recipes] The collected output for " + recipe.Key +
+                " is smaller than one recipe yield; its pin was retained.");
+            return null;
+        }
+
+        if (outputQuantity % recipe.CraftedAmount != 0)
+        {
+            Debug.LogWarning(
+                "[Pinned Recipes] The collected output quantity for " + recipe.Key +
+                " is not a whole number of recipe yields; only complete yields will unpin.");
+        }
+
+        PlayerInventory inventory = WorldScript.mLocalPlayer == null
+            ? null
+            : WorldScript.mLocalPlayer.mInventory;
+        if (inventory == null)
+        {
+            Debug.LogWarning(
+                "[Pinned Recipes] Cannot confirm output collection because the local inventory is unavailable.");
+            return null;
+        }
+
+        int inventoryQuantityBefore = GetOutputInventoryCount(inventory, recipe);
+        if (inventoryQuantityBefore < 0)
+        {
+            Debug.LogWarning(
+                "[Pinned Recipes] Cannot confirm output collection for " + recipe.Key +
+                " because its output inventory type is unavailable.");
+            return null;
+        }
+
+        return new ManufacturingOutputCollection(
+            plant,
+            output,
+            outputQuantity,
+            recipe,
+            craftBatches,
+            inventoryQuantityBefore);
+    }
+
+    private CraftData ResolveManufacturingOutputRecipe(
+        ManufacturingPlant plant,
+        ItemBase output)
+    {
+        CraftData currentRecipe = plant.mCurrentRecipe;
+        if (currentRecipe != null && RecipeProducesOutput(currentRecipe, output))
+        {
+            return ResolvePinnedMachineRecipe(currentRecipe, output);
+        }
+
+        CraftData selectedRecipe = plant.mSelectedRecipe;
+        if (selectedRecipe != null && RecipeProducesOutput(selectedRecipe, output))
+        {
+            return ResolvePinnedMachineRecipe(selectedRecipe, output);
+        }
+
+        CraftData pinnedRecipe = FindPinnedRecipeForOutput(output, out bool ambiguous);
+        if (ambiguous)
+        {
+            Debug.LogWarning(
+                "[Pinned Recipes] Multiple pinned recipes match the collected output; " +
+                "no recipe was auto-unpinned.");
+        }
+
+        return pinnedRecipe;
+    }
+
+    private CraftData ResolvePinnedMachineRecipe(CraftData machineRecipe, ItemBase output)
+    {
+        if (FindPinnedRecipeIndex(machineRecipe.Key) >= 0)
+        {
+            return machineRecipe;
+        }
+
+        CraftData pinnedRecipe = FindPinnedRecipeForOutput(output, out bool ambiguous);
+        if (pinnedRecipe != null || ambiguous)
+        {
+            Debug.LogWarning(
+                "[Pinned Recipes] The machine's active recipe " + machineRecipe.Key +
+                " is not pinned, so matching pins for the same output were left unchanged.");
+        }
+
+        return null;
+    }
+
+    private CraftData FindPinnedRecipeForOutput(ItemBase output, out bool ambiguous)
+    {
+        CraftData match = null;
+        ambiguous = false;
+        for (int i = 0; i < pinnedRecipes.Count; i++)
+        {
+            CraftData recipe = pinnedRecipes[i] == null ? null : pinnedRecipes[i].Recipe;
+            if (recipe == null || !RecipeProducesOutput(recipe, output))
+            {
+                continue;
+            }
+
+            if (match != null && match.Key != recipe.Key)
+            {
+                ambiguous = true;
+                return null;
+            }
+
+            match = recipe;
+        }
+
+        return match;
+    }
+
+    private static bool RecipeProducesOutput(CraftData recipe, ItemBase output)
+    {
+        if (recipe == null || output == null)
+        {
+            return false;
+        }
+
+        if (recipe.CraftableItemType >= 0)
+        {
+            return !(output is ItemCubeStack) &&
+                output.mnItemID == recipe.CraftableItemType;
+        }
+
+        return recipe.CraftableCubeType > 0 &&
+            output is ItemCubeStack cubeOutput &&
+            cubeOutput.mCubeType == recipe.CraftableCubeType &&
+            cubeOutput.mCubeValue == recipe.CraftableCubeValue;
+    }
+
+    private static int GetOutputInventoryCount(PlayerInventory inventory, CraftData recipe)
+    {
+        if (inventory == null || recipe == null)
+        {
+            return -1;
+        }
+
+        if (recipe.CraftableItemType >= 0)
+        {
+            return inventory.GetItemCount(recipe.CraftableItemType);
+        }
+
+        if (recipe.CraftableCubeType > 0)
+        {
+            return inventory.GetCubeTypeCountValue(
+                recipe.CraftableCubeType,
+                recipe.CraftableCubeValue);
+        }
+
+        return -1;
+    }
+
+    private void HandleManufacturingCollectAction(ManufacturingOutputCollection collection)
+    {
+        if (collection == null)
+        {
+            return;
+        }
+
+        if (IsManufacturingOutputCollectionConfirmed(collection))
+        {
+            UnpinCollectedRecipeBatches(collection.Recipe, collection.CraftBatches);
+            return;
+        }
+
+        if (CanAwaitManufacturingOutputCollection(collection))
+        {
+            for (int i = 0; i < pendingManufacturingCollections.Count; i++)
+            {
+                ManufacturingOutputCollection pending = pendingManufacturingCollections[i];
+                if (pending.Plant == collection.Plant &&
+                    ReferenceEquals(pending.Output, collection.Output))
+                {
+                    return;
+                }
+            }
+
+            pendingManufacturingCollections.Add(collection);
+        }
+    }
+
+    private bool CanAwaitManufacturingOutputCollection(
+        ManufacturingOutputCollection collection)
+    {
+        if (WorldScript.mbIsServer ||
+            collection.Plant.mbDelete ||
+            NetworkManager.instance == null ||
+            NetworkManager.instance.mClientThread == null)
+        {
+            return false;
+        }
+
+        PlayerInventory inventory = WorldScript.mLocalPlayer == null
+            ? null
+            : WorldScript.mLocalPlayer.mInventory;
+        if (inventory == null)
+        {
+            return false;
+        }
+
+        return !ReferenceEquals(collection.Plant.mOutputHopper, collection.Output) ||
+            inventory.GetReceiveCapacity(collection.Output) >= collection.OutputQuantity;
+    }
+
+    private bool IsManufacturingOutputCollectionConfirmed(
+        ManufacturingOutputCollection collection)
+    {
+        if (collection.Plant == null || collection.Plant.mbDelete)
+        {
+            return false;
+        }
+
+        ItemBase currentOutput = collection.Plant.mOutputHopper;
+        bool outputChanged = !ReferenceEquals(currentOutput, collection.Output);
+        if (!outputChanged && currentOutput != null)
+        {
+            outputChanged = ItemManager.GetCurrentStackSize(currentOutput) <
+                collection.OutputQuantity;
+        }
+
+        if (!outputChanged)
+        {
+            return false;
+        }
+
+        PlayerInventory inventory = WorldScript.mLocalPlayer == null
+            ? null
+            : WorldScript.mLocalPlayer.mInventory;
+        int inventoryQuantityAfter = GetOutputInventoryCount(inventory, collection.Recipe);
+        return inventoryQuantityAfter >= collection.InventoryQuantityBefore &&
+            inventoryQuantityAfter - collection.InventoryQuantityBefore >=
+                collection.OutputQuantity;
+    }
+
+    private void UpdatePendingManufacturingCollections(float elapsedSeconds)
+    {
+        for (int i = pendingManufacturingCollections.Count - 1; i >= 0; i--)
+        {
+            ManufacturingOutputCollection collection = pendingManufacturingCollections[i];
+            collection.TimeWaiting += elapsedSeconds;
+            if (IsManufacturingOutputCollectionConfirmed(collection))
+            {
+                pendingManufacturingCollections.RemoveAt(i);
+                UnpinCollectedRecipeBatches(collection.Recipe, collection.CraftBatches);
+            }
+            else if (collection.TimeWaiting >= OutputCollectionConfirmationTimeoutSeconds)
+            {
+                pendingManufacturingCollections.RemoveAt(i);
+                Debug.LogWarning(
+                    "[Pinned Recipes] The game did not confirm collection of " +
+                    collection.Recipe.Key + "; its pins were retained.");
+            }
+        }
+    }
+
+    private void UnpinCollectedRecipeBatches(CraftData recipe, int craftBatches)
+    {
+        int pinnedIndex = recipe == null ? -1 : FindPinnedRecipeIndex(recipe.Key);
+        if (pinnedIndex < 0 || craftBatches <= 0)
+        {
+            return;
+        }
+
+        PinnedRecipeEntry entry = pinnedRecipes[pinnedIndex];
+        int removedBatches = Math.Min(entry.Count, craftBatches);
+        int remainingBatches = entry.Count - removedBatches;
+        if (remainingBatches == 0)
+        {
+            pinnedRecipes.RemoveAt(pinnedIndex);
+        }
+        else
+        {
+            entry.Count = remainingBatches;
+        }
+
+        Debug.Log(
+            "[Pinned Recipes] Collected output for " + recipe.Key +
+            "; unpinned " + removedBatches + " recipe batch(es), leaving x" +
+            remainingBatches + ".");
+        RefreshPinnedRecipeViews();
+    }
+
+    private void RefreshPinnedRecipeViews()
+    {
+        pinListVersion++;
+        UpdatePinButton(CraftingPanelLabel.instance);
+        PositionPinButton();
+        UpdateHandbookActionButtons();
+        AttachToMissionList();
+    }
+
     private void LogMissingSelectionAccess()
     {
         if (!missingSelectionAccessLogged)
@@ -667,12 +1078,8 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
         }
 
         pinnedRecipes.Clear();
-        pinListVersion++;
         Debug.Log("[Pinned Recipes] Unpinned all recipes.");
-        UpdatePinButton(CraftingPanelLabel.instance);
-        PositionPinButton();
-        UpdateHandbookActionButtons();
-        AttachToMissionList();
+        RefreshPinnedRecipeViews();
     }
 
     private void OnHandbookPinButtonClicked(CraftData recipe)
@@ -745,11 +1152,7 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
             return false;
         }
 
-        pinListVersion++;
-        UpdatePinButton(CraftingPanelLabel.instance);
-        PositionPinButton();
-        UpdateHandbookActionButtons();
-        AttachToMissionList();
+        RefreshPinnedRecipeViews();
         return true;
     }
 
@@ -1819,6 +2222,15 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
 
     private void OnDestroy()
     {
+        DetachManufacturingCollectAction();
+        if (pendingManufacturingCollections.Count > 0)
+        {
+            Debug.LogWarning(
+                "[Pinned Recipes] " + pendingManufacturingCollections.Count +
+                " output collection(s) were not confirmed before shutdown; pins were not decremented.");
+            pendingManufacturingCollections.Clear();
+        }
+
         DetachCraftingButton();
         DetachHandbookActions();
         DetachPanel();
@@ -1872,6 +2284,33 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
         {
             Recipe = recipe;
             Count = 1;
+        }
+    }
+
+    private sealed class ManufacturingOutputCollection
+    {
+        public readonly ManufacturingPlant Plant;
+        public readonly ItemBase Output;
+        public readonly int OutputQuantity;
+        public readonly CraftData Recipe;
+        public readonly int CraftBatches;
+        public readonly int InventoryQuantityBefore;
+        public float TimeWaiting;
+
+        public ManufacturingOutputCollection(
+            ManufacturingPlant plant,
+            ItemBase output,
+            int outputQuantity,
+            CraftData recipe,
+            int craftBatches,
+            int inventoryQuantityBefore)
+        {
+            Plant = plant;
+            Output = output;
+            OutputQuantity = outputQuantity;
+            Recipe = recipe;
+            CraftBatches = craftBatches;
+            InventoryQuantityBefore = inventoryQuantityBefore;
         }
     }
 

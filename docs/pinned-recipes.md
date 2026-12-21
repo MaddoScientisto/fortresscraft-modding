@@ -22,7 +22,8 @@ mod caused the stuck UI, but does not rule out an interaction. Pins remain in
 memory only. The plugin matches rendered output names and recipe-set headings
 across the Handbook section map, with a section-level fallback when no heading
 exists. `Unpin All`, Unpin/decrement, pages without recipes, and broader
-machine-output coverage still need manual verification. The assistant has not
+machine-output coverage still need manual verification. Automatic decrement
+after output retrieval also needs manual verification. The assistant has not
 launched or controlled the game. The
 package is exposed through the existing
 `MaddoScientisto.PinnedRecipes` directory symlink; its files remain in the
@@ -135,6 +136,20 @@ stores one ordered entry per recipe key with a count. The panel remains
 informational only: it does not add a mission, alter chapter progress, or
 persist pins. The earlier static Logistics Hopper preview is no longer
 hard-coded.
+
+Automatic decrement wraps `ManufacturingPlantView.Collect`, snapshots the
+output stack and player inventory, and invokes the original action unchanged.
+Pins are reduced only after the output is removed and inventory gains the
+collected quantity; network clients wait for synchronization for up to 20
+seconds, then retain the pins and log a warning if collection is unconfirmed.
+The batch count is the number of complete `CraftData.CraftedAmount` yields,
+clamped to the pinned count. Since an output hopper stores product type and
+quantity rather than recipe provenance, the active/selected recipe is used
+when it matches; otherwise only a unique pinned recipe for that output is
+eligible. Ambiguous matches are left unchanged. This is based on static
+inspection of `ManufacturingPlantView.Collect`, the
+`CraftingPanelLabel.ButtonClicked("Queue_Output_Icon")` path, and the installed
+assembly's output-transfer logic; runtime behavior still needs user testing.
 
 The user has verified panel placement, inventory display, the previous
 crafting button build, and the new Handbook control placement on a
@@ -264,6 +279,9 @@ rather than assuming a single injected button will cover every view.
   Handbook and crafter panels remain future work.
 - `Unpin All` is visible in the shared crafting Toolkit whenever the pin list
   is nonempty and clears every pinned recipe.
+- A confirmed output collection through the shared Toolkit manufacturing UI
+  decrements pins by the number of complete recipe yields collected. When
+  output-to-recipe matching is ambiguous, pins remain unchanged.
 - The HUD panel shows each pinned recipe's name/output icon and its ingredient
   rows, with `owned / (required per craft * pin count)` counts and a progress
   bar showing `min(owned / total required, 1)`. It shows `xN` beside recipe
@@ -472,12 +490,10 @@ version folder's contents as the item content.
 - The user has confirmed runtime loading, panel placement, inventory counts,
   and Handbook control placement on a multi-recipe material page. The latest
   log records a Pin callback without a mod exception. Machine-output Handbook
-  controls, `Unpin All`, Unpin/decrement, no-recipe pages, crafter screens that
-  bypass the shared Toolkit, legacy Handbook support, multiplayer behavior,
-  and persistence are not verified.
-- Future behavior requested: automatically decrement a recipe's pin count
-  when its crafted item is retrieved from a crafter. This is a note for later,
-  not part of the current implementation.
+  controls, `Unpin All`, manual Unpin/decrement, automatic decrement after
+  output collection, no-recipe pages, crafter screens that bypass the shared
+  Toolkit, legacy Handbook support, multiplayer behavior, and persistence are
+  not verified.
 
 ## Research sources
 
