@@ -3,12 +3,15 @@
 ## Scope and compatibility
 
 FortressCraft: Phoenix is Steam AppID `1038080`, built on Unity Mono. The
-current `Player.log` reports `1.00 - Early Access` on Unity `6000.2.7f2`. The
-currently installed managed game assembly is at
+installed `PhoenixGameVersion.txt` reports `1.03a - Scrumping for cars`. The
+latest available `Player.log` records an older session at
+`1.02b - The morning after` on Unity `6000.2.7f2`; it is not runtime
+confirmation of the installed `1.03a` build. The currently installed managed
+game assembly is at
 `SteamLibrary\steamapps\common\FortressCraft  Phoenix\FortressCraftPhoenix_Data\Managed\Assembly-CSharp.dll`
-(SHA-256 `37f5110c95673b526180557b2681f750f15976623d5b699c086dbc54f64ff9fa`,
-MVID `ea704dca-cc2c-479b-822a-9ab5e8868cb4`; REA Evidence
-`ev_457dde1177eda22a9992acd3a7a44c8b805f1aca3fdb0a96d4b91519cb840c38`).
+(SHA-256 `add39ad16698e9b2002c37737ede69b0478c8c852e08f9bac4264b93ccade049`,
+MVID `09af20cc-aa55-4f4f-a357-0da5812d2a4f`; REA Evidence
+`ev_95715f8e093146510e7fc3aa22ae8ca9b5ca9257ee027760769b9e8155a9d64c`).
 
 The supplied `SteamLibrary\steamapps\common\FortressCraft` installation is
 FortressCraft Evolved (AppID `254200`), not FortressCraft Classic. Evolved and
@@ -275,13 +278,18 @@ paths and types:
 | `Xml\TerrainData.xml` | `OverrideTerrainDataEntry[]` | `ArrayOfTerrainDataEntry` / `TerrainDataEntry` | Wrapper type keeps the base terrain element names. |
 | `Xml\Ores.xml` | `ModCustomOreGenerationParams[]` | Expected `ArrayOfModCustomOreGenerationParams` / `ModCustomOreGenerationParams` | Type/root are inferred from the loader's `ReadXML` type argument; no shipped Ores example was found to verify the serialized root. |
 | `Xml\<FileName>` from the base `RecipeSets.xml` | `OverrideCraftData[]` | `ArrayOfCraftData` / `CraftData` | Only recipe-set filenames already defined by the game are iterated. |
+| `Xml\Handbook\Materials\*.xml` | `Handbook.MaterialEntry` | `MaterialEntry` | Separate `HandbookXML` loader scans mod material entries and resolves their keys against the loaded item/terrain catalogues. |
+| `Xml\Handbook\{Survival,Creative,AvailableResearch,CompletedResearch}\*.xml` | `Handbook.Chapter` | `Chapter` | Separate `HandbookXML` loader scans these mod handbook chapter folders. |
 
 Do not treat arbitrary XML files as supported mod inputs. The inspected
 `ModManager` path does not load mod `Items.xml`, `Research.xml`, or
 `RecipeSets.xml`; those are base-data inputs. Recipes may refer to existing
 research and scan names, but the inspected XML route does not add their
 definitions. A plugin could implement its own file parser, which is outside
-these native formats.
+these native formats. Handbook files are a separate, explicit path in
+`HandbookXML`, not a general `ModManager` XML input. Handbook page paragraphs
+contain literal text and structured links; the XML schema does not provide a
+runtime calculation or placeholder language.
 
 ### `mod.config`
 

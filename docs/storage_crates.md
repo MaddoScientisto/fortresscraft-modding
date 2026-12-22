@@ -38,7 +38,7 @@ REA found these types and enum values in Phoenix's shipped assembly:
 - `StorageCrateWindow` and `MassStorageCrateWindow`
 - `eSegmentEntity.StorageCrate` and `eSegmentEntity.MassStorageCrate`
 
-The simple `StorageCrate` has an item-array field and crate-group methods (finding a center, joining/splitting groups, and save/load). Its public constructor accepts the segment, coordinates, cube type, orientation, value, and a boolean flag. `StorageCrateWindow` has a public parameterless constructor and exposes item-add, remove, slot, and drag/drop methods. By contrast, `MassStorageCrate` has explicit network storage methods such as `StoreInNetwork`, `StoreItem`, and `RemoveNetworkItem`, along with its mass-storage inventory and port types. This matches the distinction the mod needs to preserve: manually managed crates, not another mass-storage endpoint.
+The simple `StorageCrate` has an item-array field and crate-group methods (finding a center, joining/splitting groups, and save/load). Its public constructor accepts the segment, coordinates, cube type, orientation, value, and a boolean flag. `StorageCrateWindow` has a public parameterless constructor and exposes item-add, remove, slot, and drag/drop methods. By contrast, Phoenix's `MassStorageCrate` is a separate connected-network system. In the inspected build, `StoreInNetwork(ItemBase)` is public, `StoreItem(ItemBase, int)` is protected, and `RemoveNetworkItem(int, int)` plus `RemoveNetworkCube(ushort, ushort, int)` return `0` without removing anything. The `MassStorageIOPort` exposes `TryExtract` and `TryDeliverItem`; the output-port window can list network items and select an output exemplar. Treat those port APIs as the relevant access path, and verify their player-facing behavior in-game. This matches the distinction the mod needs to preserve: manually managed crates, not another mass-storage endpoint.
 
 The default Phoenix data does not appear to expose the simple crate:
 
@@ -321,7 +321,7 @@ layout. The package is build/lint clean, but is not yet fully release-ready.
 ## Unknowns to resolve in the first prototype
 
 - Do the confirmed adjacent groups and slot updates persist across save/reload and across segment boundaries?
-- How should the redesigned panel handle very large crate groups if all physical slots do not fit?
+- The adapter's adjacency scan has no explicit numeric crate-count cap, but very large groups have not been tested and the practical game/UI maximum is unknown. How should the panel handle a group whose physical slots no longer fit?
 - Do automation isolation and save/reload behavior work as intended?
 - Are Phoenix's old crate model, textures, and icon still present and correctly referenced?
 - Does this build require a specific activation/order setting for XML mods in multiplayer?
