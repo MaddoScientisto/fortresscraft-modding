@@ -2,7 +2,7 @@
   <PropertyGroup>
     <TargetFramework>netstandard2.1</TargetFramework>
     <AssemblyName>plugin_MaddoScientisto.StorageCrates</AssemblyName>
-    <OutputPath>..\storage-crates\1\</OutputPath>
+    <OutputPath>..\storage-crates\2\</OutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <GenerateDependencyFile>false</GenerateDependencyFile>
     <DebugType>none</DebugType>

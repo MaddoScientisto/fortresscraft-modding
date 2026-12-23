@@ -26,6 +26,9 @@ and your current inventory.
 - Successful output retrieval from the shared Toolkit manufacturing UI or
   world-hover Q (`Extract`) pickup automatically reduces the matching pin by
   the complete recipe batches collected.
+- Pin order and batch counts are saved in client-local settings and restored
+  across worlds and game restarts. Recipes unavailable in the current world
+  remain listed and can be unpinned.
 - The panel is informational only: it does not craft, reserve, move, or
   consume items.
 
@@ -67,10 +70,13 @@ The following are not yet verified:
   Phoenix's shared Toolkit; world-hover Q/`Extract` pickup is handled separately.
 - Multiplayer behavior and compatibility with other Phoenix builds.
 
-Pins are held in memory only; they do not persist across worlds or game
-restarts. Automatic decrement is attempted only after output removal and an
-inventory increase confirm collection. If the machine's output cannot be
-matched unambiguously to a pinned recipe, its pins are left unchanged.
+Pin persistence is implemented but has not yet been verified in-game.
+Files written by the first persistence build contain only a schema version and
+cannot restore the pins that were in memory; those recipes must be pinned
+again after updating.
+Automatic decrement is attempted only after output removal and an inventory
+increase confirm collection. If the machine's output cannot be matched
+unambiguously to a pinned recipe, its pins are left unchanged.
 
 ## Troubleshooting and bug reports
 
@@ -93,6 +99,9 @@ and relevant `Player.log` details:
 
 ## Changelog
 
+- **Unreleased** — save ordered recipe keys and batch counts in client-local
+  settings using Phoenix's shipped JSON library; restore pins across worlds
+  and restarts, retaining unavailable recipes for removal.
 - **0.3** — Show total output for multi-output recipes; prevent long recipe
   names from overlapping totals and align totals near the divider; keep
   `Pin +1` fixed as `Unpin` and `Unpin All` expand to the left.

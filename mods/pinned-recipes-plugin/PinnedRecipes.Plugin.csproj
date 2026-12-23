@@ -20,6 +20,10 @@
       <HintPath>$(FortressCraftPhoenixManagedDir)\UnityEngine.CoreModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <Reference Include="Newtonsoft.Json">
+      <HintPath>$(FortressCraftPhoenixManagedDir)\Newtonsoft.Json.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="UnityEngine.UIElementsModule">
       <HintPath>$(FortressCraftPhoenixManagedDir)\UnityEngine.UIElementsModule.dll</HintPath>
       <Private>false</Private>

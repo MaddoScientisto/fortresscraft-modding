@@ -19,18 +19,19 @@ holographic projector.
 
 The sign and projector check the block below first, then the other five
 face-adjacent blocks. The lookup filters on Phoenix's `StorageHopper` terrain
-cube before requesting its entity, and accepts the installed storage, mini,
-logistics, cryo, directional, and ore hopper variants. If multiple hoppers
-touch the object, the first non-empty hopper in that order is used. The
-projector displays only that hopper's first occupied slot; it does not
-aggregate other slots. It has no built-in sign model: the plugin creates its
-world anchor, open-ended blue beam, and player-facing icon/count. Phoenix's
-build-gun picker targets its object-backed voxel using the Icon Sign's
-selection-relevant flags (`hasObject=true`, `isSolid=false`,
+cube and, when present, the optional `MaddoScientisto.RubbishHopper` terrain
+key before requesting its `StorageHopper` entity. This key-based integration
+does not add a plugin assembly dependency: the projector also works with only
+the stock hopper variants, and the Rubbish Hopper works without Icon Signs.
+If multiple hoppers touch the object, the first non-empty hopper in that order
+is used. The projector displays only that hopper's first occupied slot; it
+does not aggregate other slots. It has no built-in sign model: the plugin
+creates its world anchor, open-ended blue beam, and player-facing icon/count.
+Phoenix's build-gun picker targets its object-backed voxel using the Icon
+Sign's selection-relevant flags (`hasObject=true`, `isSolid=false`,
 `isPassable=true`). The projector omits `ObjectName`, so this does not add a
-sign model or a solid terrain cube. The beam is
-0.25 blocks tall and descends below the projector block, with its top aligned
-to the block's bottom.
+sign model or a solid terrain cube. The beam is 0.25 blocks tall and descends
+below the projector block, with its top aligned to the block's bottom.
 
 Both recipes use one Tin Plate, Manufacturer category, tier 0, craftable
 anywhere. Phoenix assigns the mod terrain and value IDs.
@@ -120,6 +121,8 @@ visible with `x0`. Try selecting and removing the projector with the Build Gun,
 and verify the player can still pass through it. Remove all adjacent hoppers
 and confirm the beam and `x0` remain visible without an icon; remove the
 projector and confirm its beam and marker disappear.
+When the Rubbish Hopper is enabled, verify the projector also reads its first
+stored item. Then disable Icon Signs and confirm the hopper still works.
 Also check that the sign icon and count are not mirrored, the saved hopper icon
 appears immediately after reload, and the amount appears as readable white
 text with a black outline. Confirm the projector count is readable, small, and

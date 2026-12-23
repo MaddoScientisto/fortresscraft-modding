@@ -33,8 +33,20 @@ public sealed class ModHopperProjector : MachineEntity
     private string mRenderedIcon;
     private string mLastVisualError;
     private string mLastProjectionState;
+    private int mRenderedAmountCount = int.MinValue;
+    private readonly object mPendingProjectionRefreshLock = new object();
+    private ProjectionRefreshData mPendingProjectionRefresh;
+    private bool mHasPendingProjectionRefresh;
     private volatile bool mDeleted;
-    private bool mNeedsInitialProjectionRefresh = true;
+    private volatile bool mNeedsInitialProjectionRefresh = true;
+
+    private struct ProjectionRefreshData
+    {
+        public bool HasItem;
+        public string IconName;
+        public int ItemCount;
+        public string State;
+    }
 
     public ModHopperProjector(
         Segment segment,
@@ -102,9 +114,13 @@ public sealed class ModHopperProjector : MachineEntity
             return;
         }
 
-        if (mNeedsInitialProjectionRefresh)
+        if (TryTakePendingProjectionRefresh(out ProjectionRefreshData refresh))
         {
-            RefreshProjection();
+            ApplyProjection(refresh);
+        }
+        else if (mNeedsInitialProjectionRefresh)
+        {
+            ApplyProjection(ReadProjectionRefresh());
             QueueRefresh();
         }
         else
@@ -122,11 +138,42 @@ public sealed class ModHopperProjector : MachineEntity
         }
 
         UpdatePlayerDistanceInfo();
-        RefreshProjection();
+        ProjectionRefreshData refresh = ReadProjectionRefresh();
+        if (mDeleted)
+        {
+            return;
+        }
+
+        PublishPendingProjectionRefresh(refresh);
         QueueRefresh();
     }
 
-    private void RefreshProjection()
+    private ProjectionRefreshData ReadProjectionRefresh()
+    {
+        if (!TryFindFirstAdjacentItem(out ItemBase item))
+        {
+            bool hasAdjacentHopper = HopperInventoryLookup.HasAdjacentHopper(
+                mnX,
+                mnY,
+                mnZ);
+            return new ProjectionRefreshData
+            {
+                State = hasAdjacentHopper
+                    ? "Adjacent hopper(s) are empty."
+                    : "No adjacent hopper was found."
+            };
+        }
+
+        Util.GetIconAndCount(item, out string iconName, out _, out _);
+        return new ProjectionRefreshData
+        {
+            HasItem = true,
+            IconName = iconName,
+            ItemCount = ItemManager.GetCurrentStackSize(item)
+        };
+    }
+
+    private void ApplyProjection(ProjectionRefreshData refresh)
     {
         if (!EnsureProjection())
         {
@@ -134,22 +181,15 @@ public sealed class ModHopperProjector : MachineEntity
         }
 
         mNeedsInitialProjectionRefresh = false;
-        if (!TryFindFirstAdjacentItem(out ItemBase item))
+        if (!refresh.HasItem)
         {
-            bool hasAdjacentHopper = HopperInventoryLookup.HasAdjacentHopper(
-                mnX,
-                mnY,
-                mnZ);
-            ReportProjectionState(hasAdjacentHopper
-                ? "Adjacent hopper(s) are empty."
-                : "No adjacent hopper was found.");
+            ReportProjectionState(refresh.State);
             ShowEmptyProjection();
             return;
         }
 
         mLastProjectionState = null;
-        Util.GetIconAndCount(item, out string iconName, out _, out _);
-        int itemCount = ItemManager.GetCurrentStackSize(item);
+        string iconName = refresh.IconName;
         if (string.IsNullOrWhiteSpace(iconName))
         {
             HideProjection();
@@ -192,7 +232,34 @@ public sealed class ModHopperProjector : MachineEntity
         mBeamRenderer.sharedMaterial = beamMaterial;
         mBeamRenderer.enabled = true;
         mLastVisualError = null;
-        UpdateAmountLabel(itemCount);
+        UpdateAmountLabel(refresh.ItemCount);
+    }
+
+    private void PublishPendingProjectionRefresh(ProjectionRefreshData refresh)
+    {
+        lock (mPendingProjectionRefreshLock)
+        {
+            mPendingProjectionRefresh = refresh;
+            mHasPendingProjectionRefresh = true;
+        }
+
+        mbNeedsUnityUpdate = true;
+    }
+
+    private bool TryTakePendingProjectionRefresh(out ProjectionRefreshData refresh)
+    {
+        lock (mPendingProjectionRefreshLock)
+        {
+            if (!mHasPendingProjectionRefresh)
+            {
+                refresh = default(ProjectionRefreshData);
+                return false;
+            }
+
+            refresh = mPendingProjectionRefresh;
+            mHasPendingProjectionRefresh = false;
+            return true;
+        }
     }
 
     private void ShowEmptyProjection()
@@ -453,12 +520,13 @@ public sealed class ModHopperProjector : MachineEntity
             && mBeamRenderer.enabled
             && mProjection != null
             && mProjectionMesh != null;
-        mAmountLabelRoot.SetActive(showAmount);
         if (!showAmount)
         {
+            mAmountLabelRoot.SetActive(false);
             return;
         }
 
+        mAmountLabelRoot.SetActive(false);
         Bounds bounds = mProjectionMesh.bounds;
         const float padding = 0.02f;
         string label = $"x{itemCount}";
@@ -480,6 +548,14 @@ public sealed class ModHopperProjector : MachineEntity
                 0f);
             outlineText.transform.localRotation = Quaternion.identity;
             outlineText.transform.localScale = new Vector3(-1f, 1f, 1f);
+        }
+
+        mAmountLabelRoot.SetActive(true);
+        if (mRenderedAmountCount != itemCount)
+        {
+            mRenderedAmountCount = itemCount;
+            Debug.Log(
+                $"[Icon Signs] Hopper projector at ({mnX}, {mnY}, {mnZ}) amount is x{itemCount}.");
         }
     }
 
@@ -543,6 +619,7 @@ public sealed class ModHopperProjector : MachineEntity
         mAmountText = null;
         mAmountOutlineTexts = null;
         mRenderedIcon = null;
+        mRenderedAmountCount = int.MinValue;
         mLastVisualError = null;
         mLastProjectionState = null;
     }

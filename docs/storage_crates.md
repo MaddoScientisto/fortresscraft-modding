@@ -12,6 +12,23 @@ A mod project is in [`../mods/storage-crates`](../mods/storage-crates). It defin
 
 An on-disk comparison with the official Workshop example **Brain Maker** (item `3853119022`) confirms that our mod uses the same core `ModConfiguration` fields and `Xml\ManufacturerRecipes.xml` / `ArrayOfCraftData` recipe layout. The example uses `<ChangeNode>`; the crate mod now matches that Phoenix-specific spelling instead of the legacy guide's `<ChangeNote>`. Brain Maker has no `TerrainData.xml`, so it does not validate the crate block schema, texture fields, or entity binding. Its Workshop item is also flattened at the item root; the local crate project remains in the versioned folder layout described by the legacy mod guide.
 
+## Holographic-map orientation failure
+
+In the Phoenix `1.03c` log, opening the holographic map caused repeated
+`IndexOutOfRangeException`s while the game generated a hologram for a
+`StorageCrate`. Static inspection traced the throw to the game's
+`SegmentCustomRenderer.GetFaceQuaternion`; the modded crate inherits the
+built-in `StorageCrate.CreateHolobaseEntity` implementation.
+
+The plugin now catches only an `IndexOutOfRangeException` whose throwing method
+is `SegmentCustomRenderer.GetFaceQuaternion`. It logs one warning for that
+crate, returns `null` so Phoenix skips its hologram, and caches that result for
+the entity lifetime. The crate's stored flags and inventory are not changed;
+other entities and successfully generated crate holograms still use Phoenix's
+normal path. This is a defensive workaround for the observed game-code failure,
+not a fix to Phoenix's rotation lookup. It has been built but not yet manually
+verified in-game; the affected crate may be absent from the holographic map.
+
 ## What was inspected
 
 - Phoenix: Steam AppID `1038080`; the current `Player.log` reports `1.00 - Early Access`; Unity Mono `6000.2.7f2`.
@@ -38,7 +55,38 @@ REA found these types and enum values in Phoenix's shipped assembly:
 - `StorageCrateWindow` and `MassStorageCrateWindow`
 - `eSegmentEntity.StorageCrate` and `eSegmentEntity.MassStorageCrate`
 
-The simple `StorageCrate` has an item-array field and crate-group methods (finding a center, joining/splitting groups, and save/load). Its public constructor accepts the segment, coordinates, cube type, orientation, value, and a boolean flag. `StorageCrateWindow` has a public parameterless constructor and exposes item-add, remove, slot, and drag/drop methods. By contrast, Phoenix's `MassStorageCrate` is a separate connected-network system. In the inspected build, `StoreInNetwork(ItemBase)` is public, `StoreItem(ItemBase, int)` is protected, and `RemoveNetworkItem(int, int)` plus `RemoveNetworkCube(ushort, ushort, int)` return `0` without removing anything. The `MassStorageIOPort` exposes `TryExtract` and `TryDeliverItem`; the output-port window can list network items and select an output exemplar. Treat those port APIs as the relevant access path, and verify their player-facing behavior in-game. This matches the distinction the mod needs to preserve: manually managed crates, not another mass-storage endpoint.
+The simple `StorageCrate` declares 11 fields: `STORAGE_CRATE_SIZE` (constant `2`), `mItems` (`ItemBase[]`), `mState`, `mbIsCenter`, `mConnectedCrates`, `mConnectedCenter`, `mnConnectedX/Y/Z`, `mbLinkedToGO`, and `mnUpdates`. This is two physical item slots per crate plus state for its connected group and game-object/update lifecycle. Its methods cover crate-group discovery, center selection, joining/splitting, deletion, save/load, network updates, and hologram creation. Its public constructor accepts the segment, coordinates, cube type, orientation, value, and a boolean flag. `StorageCrateWindow` is a separate class with item-add, remove, slot, and drag/drop behavior.
+
+### Phoenix and Evolved `StorageCrate` comparison
+
+A static comparison of the installed Phoenix and FortressCraft: Evolved x64
+assemblies found the same 11 declared `StorageCrate` fields, with matching
+types and the same two-slot constant. The classes share 23 exact-signature
+methods, but all 23 have different decoded CIL bodies; Phoenix also declares a
+`DropGameObject` method with no matching Evolved member. This supports a shared
+class layout and purpose, not a drop-in identity. CIL differences establish
+different compiled implementations, but do not by themselves prove that every
+method behaves differently. The comparison used Phoenix `Assembly-CSharp.dll`
+SHA-256 `b3eff0cff3e6132d3af68f25abab2636daea265e7150fc1db5bf1a2f49f04463`
+(MVID `1f50d8de-a9f8-43bd-a3ff-2644082f0576`) and Evolved x64
+`Assembly-CSharp.dll` SHA-256
+`fa07f3883968d023edaec36b48d3487a5080826b3d7d86345bd5518799dfa42c`
+(MVID `180898b1-9c0a-4a2c-a858-c6952ee5f775`); REA comparison evidence is
+`ev_9bc154ea7b298fe4f701cd1e67b9f9116dd40e7c63a7ca25afbb858f4df9d9`.
+Assemblies were inspected statically, not loaded or executed.
+
+The mod deliberately subclasses Phoenix's class and calls its constructor to
+retain the built-in inventory and persistence behavior; it replaces the
+stock-only grouping assumptions because those rely on cube `526` and
+`eSegmentEntity.StorageCrate`, whereas mod crates have dynamically assigned
+cube IDs and must remain `eSegmentEntity.Mod`. Registering the built-in
+`StorageCrateWindow` likewise preserves its slot and drag/drop behavior. The
+subclass also inherited `CreateHolobaseEntity`, which is why the holographic
+map reached the game's faulty face-rotation lookup; see
+[Holographic-map orientation failure](#holographic-map-orientation-failure)
+for the observed failure and the current defensive workaround.
+
+By contrast, Phoenix's `MassStorageCrate` is a separate connected-network system. In the inspected build, `StoreInNetwork(ItemBase)` is public, `StoreItem(ItemBase, int)` is protected, and `RemoveNetworkItem(int, int)` plus `RemoveNetworkCube(ushort, ushort, int)` return `0` without removing anything. The `MassStorageIOPort` exposes `TryExtract` and `TryDeliverItem`; the output-port window can list network items and select an output exemplar. Treat those port APIs as the relevant access path, and verify their player-facing behavior in-game. This matches the distinction the mod needs to preserve: manually managed crates, not another mass-storage endpoint.
 
 The default Phoenix data does not appear to expose the simple crate:
 

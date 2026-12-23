@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ArrayOfTerrainDataEntry xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <TerrainDataEntry>
+    <Key>MaddoScientisto.RubbishHopper</Key>
+    <Name>Rubbish Hopper</Name>
+    <LayerType>PrimaryTerrain</LayerType>
+    <TopTexture>182</TopTexture>
+    <SideTexture>182</SideTexture>
+    <BottomTexture>182</BottomTexture>
+    <GUITexture>182</GUITexture>
+    <isSolid>false</isSolid>
+    <isTransparent>true</isTransparent>
+    <isHollow>false</isHollow>
+    <isGlass>false</isGlass>
+    <isPassable>false</isPassable>
+    <hasObject>true</hasObject>
+    <hasEntity>true</hasEntity>
+    <Category>Machine</Category>
+    <AudioWalkType>Metal</AudioWalkType>
+    <AudioBuildType>Dirt</AudioBuildType>
+    <AudioDestroyType>None</AudioDestroyType>
+    <Values>
+      <ValueEntry>
+        <Key>MaddoScientisto.RubbishHopper.Logistics</Key>
+        <Name>Rubbish Hopper</Name>
+        <IconName>LogisticsHopper</IconName>
+        <Description>Stores up to 1,000 rubbish items and auto transfers at logistics-hopper speed.</Description>
+      </ValueEntry>
+    </Values>
+    <tags>
+      <tag>Machinery</tag>
+    </tags>
+  </TerrainDataEntry>
+</ArrayOfTerrainDataEntry>

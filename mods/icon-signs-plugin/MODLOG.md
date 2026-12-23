@@ -1,5 +1,37 @@
 # Icon Signs Mod Log
 
+## 2026-12-23 - Force and trace projector counter refreshes
+
+- The user reported that the old amount remained visible after emptying a
+  hopper. The current log shows an empty-hopper snapshot reaching
+  `ApplyProjection`/`UnityUpdate`, but it does not record the counter value.
+- The amount-label root is now briefly disabled while the `TextMesh` contents
+  are rewritten, then re-enabled to force a render refresh. A de-duplicated
+  log reports each displayed amount change, including `x0`, to make the next
+  test distinguish a stale data read from a stale label.
+- Validation: `dotnet build mods/icon-signs-plugin/IconSigns.Plugin.csproj
+  -p:FortressCraftPhoenixManagedDir=<Phoenix Managed directory> --no-restore`
+  succeeded with zero warnings and errors. Manual in-game verification is
+  pending.
+
+## 2026-12-23 - Hand off projector refresh data to UnityUpdate
+
+- The projector's low-frequency callback had called `RefreshProjection`
+  directly, including Unity mesh, renderer, and text operations. Static
+  inspection of the installed Phoenix assembly showed
+  `LowFrequencyThread.DoThreadedUpdate` invokes
+  `SegmentUpdater.LowFrequencyUpdate`, so this visual work could run off the
+  Unity main thread.
+- Split the refresh: `LowFrequencyUpdate` reads the adjacent hopper's first
+  item, icon key, count, and empty/no-hopper state, then publishes a
+  synchronized snapshot and requests a Unity update. `UnityUpdate` consumes
+  that snapshot and applies all projector visuals. The initial refresh remains
+  in `UnityUpdate`.
+- Validation: `dotnet build mods/icon-signs-plugin/IconSigns.Plugin.csproj
+  -p:FortressCraftPhoenixManagedDir=<Phoenix Managed directory> --no-restore`
+  succeeded with zero warnings and errors. The user still needs to verify
+  hopper updates in-game manually.
+
 ## 2026-12-21 - Add custom block preview icons
 
 - Generated original artwork for the Icon Sign and Hopper Holographic

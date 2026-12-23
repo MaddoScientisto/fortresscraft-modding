@@ -18,12 +18,19 @@ not capture whether the legacy crafter UI remained visible, so it cannot
 establish the cause of that visual issue. The plugin adds controls to the
 Handbook article and an overlay beside the Toolkit Handbook button; it does
 not show or hide the legacy crafter UI. This gives no direct evidence that the
-mod caused the stuck UI, but does not rule out an interaction. Pins remain in
-memory only. The plugin matches rendered output names and recipe-set headings
-across the Handbook section map, with a section-level fallback when no heading
-exists. `Unpin All`, Unpin/decrement, pages without recipes, and broader
-machine-output coverage still need manual verification. Automatic decrement
-after Toolkit or Q/Extract output retrieval also needs manual verification.
+mod caused the stuck UI, but does not rule out an interaction. Pins now persist
+client-locally across worlds and game restarts using ordered recipe keys and
+counts; the save/restore behavior still needs manual verification. A
+2026-12-23 reload test found the first persistence file contained only
+`schemaVersion`, because Unity's `JsonUtility` omitted the private nested entry
+list. The plugin now uses Phoenix's shipped Newtonsoft.Json assembly and treats
+that earlier empty shape as an empty list; the two pins from that test were not
+present in the file and must be pinned again. The plugin
+matches rendered output names and recipe-set headings across the Handbook
+section map, with a section-level fallback when no heading exists. `Unpin All`,
+Unpin/decrement, pages without recipes, and broader machine-output coverage
+still need manual verification. Automatic decrement after Toolkit or Q/Extract
+output retrieval also needs manual verification.
 The assistant has not
 launched or controlled the game. The
 package is exposed through the existing
@@ -66,9 +73,9 @@ panels have not yet been identified or verified.
   move items, and should not count a plant's buffers as player inventory unless
   that is deliberately added as a separate source.
 
-Whether pins persist across worlds or game restarts and whether suit inventory
-counts are included remain product decisions. The current pin list is not
-persisted. Counts use a 32-bit integer and stop incrementing at its maximum.
+Pins persist client-locally across worlds and game restarts. Whether suit
+inventory counts are included remains a product decision. Counts use a 32-bit
+integer and stop incrementing at its maximum.
 
 ## Assembly evidence and compatibility
 
@@ -326,9 +333,9 @@ rather than assuming a single injected button will cover every view.
   has the same state on all surfaces.
 - The current prototype handles Self-Craft and manufacturing-plant modes that
   use the shared Toolkit, plus Toolkit Handbook material and machine-output
-  recipe pages. Pins are held in memory and are not persisted. Legacy-only
-  Handbook and crafter recipe controls remain future work; world-hover
-  `Extract` output pickup is handled separately.
+  recipe pages. Pin keys and counts persist in client-local storage across
+  worlds and restarts. Legacy-only Handbook and crafter recipe controls remain
+  future work; world-hover `Extract` output pickup is handled separately.
 - `Unpin All` is visible in the shared crafting Toolkit whenever the pin list
   is nonempty and clears every pinned recipe.
 - A confirmed output collection through the shared Toolkit manufacturing UI
@@ -382,9 +389,11 @@ rather than assuming a single injected button will cover every view.
    must obtain the exact current `CraftData`, add one pin/unpin control next to
    the existing help action, and detach callbacks before its target is
    destroyed or rebound.
-7. **Persistence** — store only a schema version and ordered recipe keys in a
-   client-local mod settings file under the game's user-data area. Write
-   atomically and tolerate missing, unknown, or duplicate keys. Do not use
+7. **Persistence** — store a schema version and ordered recipe-key/count
+   entries in a client-local file under Unity's persistent-data directory.
+   Use Phoenix's shipped Newtonsoft.Json assembly, write atomically, and
+   tolerate missing, unknown, or duplicate keys. Treat the first persistence
+   build's schema-v1 file without an `entries` field as empty. Do not use
    `modsettings.xml`, which is world/mod activation data, or write into a save.
 
 ### UI integration strategy
@@ -425,20 +434,39 @@ rather than assuming a single injected button will cover every view.
 
 ### Data and rendering rules
 
-Persist this conceptual shape, with the actual mod ID/path chosen during
-implementation:
+Persist this conceptual shape under
+`Application.persistentDataPath/MaddoScientisto.PinnedRecipes/pinned-recipes.json`:
 
 ```json
 {
   "schemaVersion": 1,
-  "recipeKeys": [
-    "AuthorOrGame.RecipeKey"
+  "entries": [
+    {
+      "recipeKey": "AuthorOrGame.RecipeKey",
+      "count": 2
+    }
   ]
 }
 ```
 
-- Keep recipe keys in insertion order. Do not persist `CraftData` objects,
-  localized names, numeric item/cube IDs, or inventory counts.
+- Keep entries in insertion order. Store the recipe batch count explicitly;
+  do not persist `CraftData` objects, localized names, numeric item/cube IDs,
+  or inventory counts.
+- Load the saved keys before resolving recipes. Resolve against the current
+  world's recipe catalog; keep unknown keys and counts, render them as
+  unavailable, and allow decrementing or removing them.
+- Treat a missing file as an empty pin list. Merge duplicate keys at their
+  first position, summing counts up to `Int32.MaxValue`. Leave malformed or
+  unsupported-version files untouched and disable writes for that session
+  rather than replacing data that could not be read safely.
+- A schema-v1 file without `entries` is the known output of the first
+  persistence implementation, whose serializer omitted the list. Treat it as
+  empty with a warning so future pin changes can save normally; pins missing
+  from that file cannot be recovered from it.
+- Save after every pin/count change, `Unpin All`, and confirmed automatic
+  output-collection decrement. Write a same-directory temporary file and
+  atomically replace the previous file. Do not save periodically from `Update`
+  or rely only on application shutdown.
 - Group duplicate costs before counting. For an item ingredient use the
   `CraftCost` item type; for a cube ingredient use cube type plus cube value.
 - Render the available inventory allocated to each ingredient row in pin-list
@@ -464,9 +492,10 @@ implementation:
 3. **Surface adapters:** add and test self-crafting, manufacturing, and
    handbook controls independently. The manufacturing Help and Reminder
    actions must still work.
-4. **Persistence and lifecycle:** verify pin order and recipe keys survive
+4. **Persistence and lifecycle:** verify pin order and counts survive
    closing/reopening the handbook, changing worlds, and restarting the game;
-   verify unavailable recipes remain removable.
+   verify unavailable recipes remain visible and removable, and malformed or
+   unsupported-version files are not overwritten.
 5. **Manual regression:** in a disposable single-player world, test duplicate
    outputs, duplicate ingredient costs, item and cube/value ingredients,
    inventory changes, UI scaling/resolution, panel input, world unload/reload,
@@ -556,9 +585,9 @@ version folder's contents as the item content.
 
 ## Open questions and verification gaps
 
-- Client-local persistence and locked/missing-recipe presentation remain
-  future decisions. The current prototype reads only normal player inventory
-  (not suit or machine buffers).
+- Client-local persistence and unavailable-recipe presentation are
+  implemented but still need in-game verification. The current prototype reads
+  only normal player inventory (not suit or machine buffers).
 - Do the measured mission-row bounds keep the card below the visible list
   across changes in mission count, UI scaling, and document rebuilds?
 - Can pinned recipes be represented as real chapter missions without
@@ -569,7 +598,7 @@ version folder's contents as the item content.
   controls, `Unpin All`, manual Unpin/decrement, automatic decrement after
   output collection, no-recipe pages, recipe controls on crafter screens that
   bypass the shared Toolkit, legacy Handbook support, multiplayer behavior,
-  and persistence are not verified.
+  and save/restore persistence are not verified.
 
 ## Research sources
 

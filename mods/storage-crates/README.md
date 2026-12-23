@@ -1,6 +1,6 @@
 # Storage Crates for FortressCraft: Phoenix
 
-**Release 1 — experimental; not fully tested**
+**Release 2 — experimental; not fully tested**
 
 Add a craftable wooden crate for manually storing items in FortressCraft:
 Phoenix.
@@ -40,6 +40,10 @@ share an inventory.
   also unverified.
 - Removing or disabling the mod from a world containing crates has not been
   tested.
+- This release works around a Phoenix holographic-map
+  `IndexOutOfRangeException` for affected crates: it skips only that crate's
+  map visual and logs one warning. Saved orientation and inventory remain
+  unchanged. This workaround has not yet been verified in-game.
 
 Use a disposable world and keep a backup before testing.
 
@@ -67,5 +71,7 @@ and relevant `Player.log` details:
 
 ## Changelog
 
+- **2** — Work around the Phoenix holographic-map face-rotation exception for
+  affected crates without changing their saved orientation or inventory.
 - **1** — Initial Workshop release candidate with craftable wooden crates and
   adjacent shared storage.

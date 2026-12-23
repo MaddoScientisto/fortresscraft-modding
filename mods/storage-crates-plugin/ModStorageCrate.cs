@@ -7,7 +7,9 @@ public sealed class ModStorageCrate : StorageCrate
 {
     private const float GroupScanRetryIntervalSeconds = 0.5f;
 
+    private readonly byte mCreationFlags;
     private string mLastGroupScanDiagnostic;
+    private bool mHolobaseProjectionUnavailable;
     private bool mGroupNeedsRebuild = true;
     private float mNextGroupScanTime;
 
@@ -22,9 +24,33 @@ public sealed class ModStorageCrate : StorageCrate
         bool fromDisk)
         : base(segment, x, y, z, cube, flags, value, fromDisk)
     {
+        mCreationFlags = flags;
         mType = eSegmentEntity.Mod;
         mbNeedsUnityUpdate = true;
         EnsureTemporaryCenter();
+    }
+
+    public override HoloMachineEntity CreateHolobaseEntity(Holobase holobase)
+    {
+        if (mHolobaseProjectionUnavailable)
+        {
+            return null;
+        }
+
+        try
+        {
+            return base.CreateHolobaseEntity(holobase);
+        }
+        catch (IndexOutOfRangeException exception)
+            when (IsFaceQuaternionIndexError(exception))
+        {
+            mHolobaseProjectionUnavailable = true;
+            Debug.LogWarning(
+                $"[Storage Crates] Skipping holographic-map visual for crate at " +
+                $"({mnX}, {mnY}, {mnZ}); Phoenix's face-rotation lookup failed for " +
+                $"creation flags 0x{mCreationFlags:X2}: {exception.Message}");
+            return null;
+        }
     }
 
     public override void UnityUpdate()
@@ -268,6 +294,14 @@ public sealed class ModStorageCrate : StorageCrate
         }
 
         return crates;
+    }
+
+    private static bool IsFaceQuaternionIndexError(IndexOutOfRangeException exception)
+    {
+        var target = exception.TargetSite;
+        return target != null
+            && target.DeclaringType == typeof(SegmentCustomRenderer)
+            && target.Name == "GetFaceQuaternion";
     }
 
     private void LogPendingGroupScan(string reason)

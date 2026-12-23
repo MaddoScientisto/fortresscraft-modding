@@ -4,6 +4,7 @@ using UnityEngine;
 internal static class HopperInventoryLookup
 {
     private const string StorageHopperTerrainKey = "StorageHopper";
+    private const string RubbishHopperTerrainKey = "MaddoScientisto.RubbishHopper";
 
     private static readonly Vector3Int[] NeighborOffsets =
     {
@@ -16,6 +17,8 @@ internal static class HopperInventoryLookup
     };
 
     private static ushort sStorageHopperCube;
+    private static ushort sRubbishHopperCube;
+    private static bool sHasRubbishHopper;
     private static bool sInitialized;
 
     public static void Initialize()
@@ -36,6 +39,16 @@ internal static class HopperInventoryLookup
         }
 
         sStorageHopperCube = hopperEntry.CubeType;
+        TerrainData.GetCubeByKey(
+            RubbishHopperTerrainKey,
+            out TerrainDataEntry rubbishHopperEntry,
+            out _);
+        if (rubbishHopperEntry != null)
+        {
+            sRubbishHopperCube = rubbishHopperEntry.CubeType;
+            sHasRubbishHopper = true;
+        }
+
         sInitialized = true;
     }
 
@@ -118,7 +131,9 @@ internal static class HopperInventoryLookup
                 "HopperInventoryLookup.Initialize() must run before checking adjacent cells.");
         }
 
-        if (segment.GetCube(x, y, z) != sStorageHopperCube)
+        ushort cube = segment.GetCube(x, y, z);
+        if (cube != sStorageHopperCube
+            && (!sHasRubbishHopper || cube != sRubbishHopperCube))
         {
             return false;
         }

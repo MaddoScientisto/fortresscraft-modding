@@ -3,15 +3,15 @@
 ## Scope and compatibility
 
 FortressCraft: Phoenix is Steam AppID `1038080`, built on Unity Mono. The
-installed `PhoenixGameVersion.txt` reports `1.03a - Scrumping for cars`. The
+installed `PhoenixGameVersion.txt` reports `1.03c - Scrumping for cars`. The
 latest available `Player.log` records an older session at
 `1.02b - The morning after` on Unity `6000.2.7f2`; it is not runtime
-confirmation of the installed `1.03a` build. The currently installed managed
+confirmation of the installed `1.03c` build. The currently installed managed
 game assembly is at
 `SteamLibrary\steamapps\common\FortressCraft  Phoenix\FortressCraftPhoenix_Data\Managed\Assembly-CSharp.dll`
-(SHA-256 `add39ad16698e9b2002c37737ede69b0478c8c852e08f9bac4264b93ccade049`,
-MVID `09af20cc-aa55-4f4f-a357-0da5812d2a4f`; REA Evidence
-`ev_95715f8e093146510e7fc3aa22ae8ca9b5ca9257ee027760769b9e8155a9d64c`).
+(SHA-256 `b3eff0cff3e6132d3af68f25abab2636daea265e7150fc1db5bf1a2f49f04463`,
+MVID `1f50d8de-a9f8-43bd-a3ff-2644082f0576`; REA Evidence
+`ev_59cc0d41a2f3b2fe0422c12b9c60c6012c013ceafce870d143a3dfd103a9f850`).
 
 The supplied `SteamLibrary\steamapps\common\FortressCraft` installation is
 FortressCraft Evolved (AppID `254200`), not FortressCraft Classic. Evolved and
@@ -96,6 +96,30 @@ Phoenix managed assemblies, and has loaded in the user's test; treat that as a
 working combination for this build, not a universal compatibility guarantee.
 No BepInEx or MelonLoader installation was found in the inspected game folder;
 an external loader is not required by the native mechanism described above.
+
+### Supporting multiple game versions in code plugins
+
+For future mods that need to patch internal game methods across Phoenix
+releases, one possible approach is to keep a local, version-labeled copy of each
+supported build's `FortressCraftPhoenix_Data\Managed` folder. Use these
+snapshots as read-only references outside the deployed mod package. When the
+game updates, compare the old and new `Assembly-CSharp.dll`, focusing on the
+signatures and behavior of methods the mod actually patches.
+
+At runtime, reflection can identify which target method signature is present
+and select the corresponding version-specific patch implementation. A single
+mod DLL can therefore support multiple method shapes without assuming that
+every build exposes the same API. For Harmony transpilers, match meaningful
+instruction patterns rather than fixed IL instruction positions, and report
+clearly when the expected pattern is absent or ambiguous.
+
+Compile against the oldest supported assembly set first to avoid accidental
+dependencies on newer-only APIs, then compile against each newer set to check
+for API drift. Compilation and assembly comparison are static checks, not proof
+that a patch works at runtime; manually validate each supported game version.
+This is a compatibility strategy, not a Phoenix-supported patching contract:
+verify that Harmony itself can be resolved and used with the native plugin
+loader for every target build. See the [Harmony project](https://github.com/pardeike/Harmony).
 
 ### Steam Workshop submission
 

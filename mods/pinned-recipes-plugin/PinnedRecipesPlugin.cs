@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Reflection;
+using Newtonsoft.Json;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -8,6 +10,9 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
 {
     private const float HudScanIntervalSeconds = 0.5f;
     private const float OutputCollectionConfirmationTimeoutSeconds = 20f;
+    private const int PinnedRecipeStateSchemaVersion = 1;
+    private const string PinnedRecipeStateDirectoryName = "MaddoScientisto.PinnedRecipes";
+    private const string PinnedRecipeStateFileName = "pinned-recipes.json";
     private const ushort ManufacturingPlantBlockType = 520;
     private const ushort ManufacturingPlantModuleBlockType = 521;
     private const string MissionStatusDocumentObjectName = "Mission Status (Toolkit)";
@@ -126,10 +131,14 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
     private bool missingHandbookAccessLogged;
     private bool missingSelectionAccessLogged;
     private bool missingToolkitPointerRootLogged;
+    private bool persistenceLoadAttempted;
+    private bool persistenceReady;
+    private bool persistenceWarningLogged;
 
     public override ModRegistrationData Register()
     {
         ModRegistrationData registration = base.Register();
+        LoadPinnedRecipes();
         Debug.Log("[Pinned Recipes] Plugin registered; waiting for the chapter mission list.");
         return registration;
     }
@@ -137,17 +146,298 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
     private void Update()
     {
         UpdatePendingManufacturingCollections(Time.unscaledDeltaTime);
-        UpdateQuickManufacturingOutputPickup();
         scanCountdown -= Time.unscaledDeltaTime;
-        if (scanCountdown > 0f)
+        if (scanCountdown <= 0f)
+        {
+            scanCountdown = HudScanIntervalSeconds;
+            if (ResolvePinnedRecipes())
+            {
+                pinListVersion++;
+            }
+
+            AttachToCraftingInterface();
+            AttachToMissionList();
+            AttachToHandbookActions();
+        }
+
+        UpdateQuickManufacturingOutputPickup();
+    }
+
+    private void LoadPinnedRecipes()
+    {
+        if (persistenceLoadAttempted)
         {
             return;
         }
 
-        scanCountdown = HudScanIntervalSeconds;
-        AttachToCraftingInterface();
-        AttachToMissionList();
-        AttachToHandbookActions();
+        persistenceLoadAttempted = true;
+        persistenceReady = false;
+        string path = null;
+        string json;
+        try
+        {
+            path = GetPinnedRecipeStatePath();
+            json = File.ReadAllText(path);
+        }
+        catch (FileNotFoundException)
+        {
+            persistenceReady = true;
+            return;
+        }
+        catch (DirectoryNotFoundException)
+        {
+            persistenceReady = true;
+            return;
+        }
+        catch (IOException exception)
+        {
+            LogPersistenceLoadFailure(path, exception);
+            return;
+        }
+        catch (UnauthorizedAccessException exception)
+        {
+            LogPersistenceLoadFailure(path, exception);
+            return;
+        }
+        catch (ArgumentException exception)
+        {
+            LogPersistenceLoadFailure(path, exception);
+            return;
+        }
+        catch (NotSupportedException exception)
+        {
+            LogPersistenceLoadFailure(path, exception);
+            return;
+        }
+        catch (InvalidOperationException exception)
+        {
+            LogPersistenceLoadFailure(path, exception);
+            return;
+        }
+
+        PinnedRecipeState state;
+        try
+        {
+            state = JsonConvert.DeserializeObject<PinnedRecipeState>(json);
+        }
+        catch (JsonException exception)
+        {
+            LogPersistenceLoadFailure(path, exception);
+            return;
+        }
+
+        if (state == null ||
+            state.schemaVersion != PinnedRecipeStateSchemaVersion)
+        {
+            Debug.LogWarning(
+                "[Pinned Recipes] The saved pin state is malformed or uses an unsupported schema; " +
+                "the file was left unchanged and persistence is disabled for this session: " + path);
+            return;
+        }
+
+        if (state.entries == null)
+        {
+            Debug.LogWarning(
+                "[Pinned Recipes] The saved file contains no entry list; treating it as empty. " +
+                "This can occur with the earlier serializer, which omitted recipe entries.");
+            state.entries = new List<PersistedPinnedRecipe>();
+        }
+
+        bool invalidEntriesFound = false;
+        for (int i = 0; i < state.entries.Count; i++)
+        {
+            PersistedPinnedRecipe persistedEntry = state.entries[i];
+            if (persistedEntry == null ||
+                string.IsNullOrEmpty(persistedEntry.recipeKey) ||
+                persistedEntry.count <= 0)
+            {
+                invalidEntriesFound = true;
+                continue;
+            }
+
+            int existingIndex = FindPinnedRecipeIndex(persistedEntry.recipeKey);
+            if (existingIndex < 0)
+            {
+                pinnedRecipes.Add(new PinnedRecipeEntry(
+                    persistedEntry.recipeKey,
+                    null,
+                    persistedEntry.count));
+                continue;
+            }
+
+            PinnedRecipeEntry existingEntry = pinnedRecipes[existingIndex];
+            long mergedCount = (long)existingEntry.Count + persistedEntry.count;
+            if (mergedCount > int.MaxValue)
+            {
+                Debug.LogWarning(
+                    "[Pinned Recipes] Duplicate saved counts for " +
+                    persistedEntry.recipeKey + " exceeded Int32.MaxValue and were capped.");
+            }
+
+            existingEntry.Count = (int)Math.Min(int.MaxValue, mergedCount);
+        }
+
+        persistenceReady = !invalidEntriesFound;
+        if (invalidEntriesFound)
+        {
+            Debug.LogWarning(
+                "[Pinned Recipes] Invalid entries were skipped in the saved pin state; " +
+                "the original file was left unchanged and persistence is disabled for this session: " +
+                path);
+            return;
+        }
+
+        Debug.Log(
+            "[Pinned Recipes] Loaded " + pinnedRecipes.Count +
+            " pinned recipe(s) from client-local storage.");
+    }
+
+    private bool ResolvePinnedRecipes()
+    {
+        List<CraftData> recipes = CraftData.maCraftData;
+        bool changed = false;
+        for (int i = 0; i < pinnedRecipes.Count; i++)
+        {
+            PinnedRecipeEntry entry = pinnedRecipes[i];
+            if (entry == null)
+            {
+                continue;
+            }
+
+            CraftData resolvedRecipe = null;
+            if (recipes != null)
+            {
+                for (int recipeIndex = 0; recipeIndex < recipes.Count; recipeIndex++)
+                {
+                    CraftData recipe = recipes[recipeIndex];
+                    if (recipe != null && recipe.Key == entry.RecipeKey)
+                    {
+                        resolvedRecipe = recipe;
+                        break;
+                    }
+                }
+            }
+
+            if (entry.Recipe != resolvedRecipe)
+            {
+                entry.Recipe = resolvedRecipe;
+                changed = true;
+            }
+        }
+
+        return changed;
+    }
+
+    private static string GetPinnedRecipeStatePath()
+    {
+        if (string.IsNullOrWhiteSpace(Application.persistentDataPath))
+        {
+            throw new InvalidOperationException(
+                "Unity did not provide a persistent data directory.");
+        }
+
+        return Path.Combine(
+            Application.persistentDataPath,
+            PinnedRecipeStateDirectoryName,
+            PinnedRecipeStateFileName);
+    }
+
+    private void SavePinnedRecipes()
+    {
+        if (!persistenceReady)
+        {
+            if (!persistenceWarningLogged)
+            {
+                Debug.LogError(
+                    "[Pinned Recipes] Pin changes are only in memory because the existing saved state " +
+                    "could not be read safely.");
+                persistenceWarningLogged = true;
+            }
+
+            return;
+        }
+
+        string path = null;
+        try
+        {
+            path = GetPinnedRecipeStatePath();
+            string directory = Path.GetDirectoryName(path);
+            Directory.CreateDirectory(directory);
+
+            var state = new PinnedRecipeState
+            {
+                schemaVersion = PinnedRecipeStateSchemaVersion,
+                entries = new List<PersistedPinnedRecipe>(pinnedRecipes.Count)
+            };
+            for (int i = 0; i < pinnedRecipes.Count; i++)
+            {
+                PinnedRecipeEntry entry = pinnedRecipes[i];
+                if (entry == null ||
+                    string.IsNullOrEmpty(entry.RecipeKey) ||
+                    entry.Count <= 0)
+                {
+                    Debug.LogError(
+                        "[Pinned Recipes] Refusing to save invalid in-memory pin state.");
+                    return;
+                }
+
+                state.entries.Add(new PersistedPinnedRecipe
+                {
+                    recipeKey = entry.RecipeKey,
+                    count = entry.Count
+                });
+            }
+
+            string json = JsonConvert.SerializeObject(state, Formatting.Indented);
+            string temporaryPath = path + ".tmp";
+            File.WriteAllText(temporaryPath, json);
+            if (File.Exists(path))
+            {
+                File.Replace(temporaryPath, path, null);
+            }
+            else
+            {
+                File.Move(temporaryPath, path);
+            }
+
+            persistenceWarningLogged = false;
+        }
+        catch (IOException exception)
+        {
+            LogPersistenceSaveFailure(path, exception);
+        }
+        catch (UnauthorizedAccessException exception)
+        {
+            LogPersistenceSaveFailure(path, exception);
+        }
+        catch (ArgumentException exception)
+        {
+            LogPersistenceSaveFailure(path, exception);
+        }
+        catch (NotSupportedException exception)
+        {
+            LogPersistenceSaveFailure(path, exception);
+        }
+        catch (InvalidOperationException exception)
+        {
+            LogPersistenceSaveFailure(path, exception);
+        }
+    }
+
+    private void LogPersistenceLoadFailure(string path, Exception exception)
+    {
+        persistenceReady = false;
+        Debug.LogError(
+            "[Pinned Recipes] Could not read the saved pin state at " +
+            (path ?? "<unknown path>") +
+            ". The existing file will not be overwritten. " + exception);
+    }
+
+    private static void LogPersistenceSaveFailure(string path, Exception exception)
+    {
+        Debug.LogError(
+            "[Pinned Recipes] Could not save the pin state at " +
+            (path ?? "<unknown path>") + ". " + exception);
     }
 
     private void AttachToMissionList()
@@ -1138,6 +1428,12 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
             "[Pinned Recipes] Collected output for " + recipe.Key +
             "; unpinned " + removedBatches + " recipe batch(es), leaving x" +
             remainingBatches + ".");
+        OnPinnedRecipesChanged();
+    }
+
+    private void OnPinnedRecipesChanged()
+    {
+        SavePinnedRecipes();
         RefreshPinnedRecipeViews();
     }
 
@@ -1199,7 +1495,7 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
 
         pinnedRecipes.Clear();
         Debug.Log("[Pinned Recipes] Unpinned all recipes.");
-        RefreshPinnedRecipeViews();
+        OnPinnedRecipesChanged();
     }
 
     private void OnHandbookPinButtonClicked(CraftData recipe)
@@ -1220,13 +1516,27 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
             return false;
         }
 
-        int pinnedIndex = FindPinnedRecipeIndex(recipe.Key);
+        return AdjustPinnedRecipeCount(recipe.Key, recipe, delta);
+    }
+
+    private bool AdjustPinnedRecipeCount(
+        string recipeKey,
+        CraftData recipe,
+        int delta)
+    {
+        if (string.IsNullOrEmpty(recipeKey))
+        {
+            Debug.LogWarning("[Pinned Recipes] Cannot change the count for an invalid recipe key.");
+            return false;
+        }
+
+        int pinnedIndex = FindPinnedRecipeIndex(recipeKey);
         if (delta > 0)
         {
             if (pinnedIndex < 0)
             {
-                pinnedRecipes.Add(new PinnedRecipeEntry(recipe));
-                Debug.Log("[Pinned Recipes] Pinned recipe " + recipe.Key + " (x1).");
+                pinnedRecipes.Add(new PinnedRecipeEntry(recipeKey, recipe, 1));
+                Debug.Log("[Pinned Recipes] Pinned recipe " + recipeKey + " (x1).");
             }
             else
             {
@@ -1235,13 +1545,13 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
                 {
                     Debug.LogWarning(
                         "[Pinned Recipes] The pin count limit was reached for " +
-                        recipe.Key + ".");
+                        recipeKey + ".");
                     return false;
                 }
 
                 entry.Count++;
                 Debug.Log(
-                    "[Pinned Recipes] Pinned recipe " + recipe.Key +
+                    "[Pinned Recipes] Pinned recipe " + recipeKey +
                     " (x" + entry.Count + ").");
             }
         }
@@ -1256,13 +1566,13 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
             if (entry.Count <= 1)
             {
                 pinnedRecipes.RemoveAt(pinnedIndex);
-                Debug.Log("[Pinned Recipes] Unpinned recipe " + recipe.Key + ".");
+                Debug.Log("[Pinned Recipes] Unpinned recipe " + recipeKey + ".");
             }
             else
             {
                 entry.Count--;
                 Debug.Log(
-                    "[Pinned Recipes] Reduced recipe " + recipe.Key +
+                    "[Pinned Recipes] Reduced recipe " + recipeKey +
                     " to x" + entry.Count + ".");
             }
         }
@@ -1272,8 +1582,20 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
             return false;
         }
 
-        RefreshPinnedRecipeViews();
+        OnPinnedRecipesChanged();
         return true;
+    }
+
+    private void OnUnavailableRecipeUnpinClicked(string recipeKey)
+    {
+        int pinnedIndex = FindPinnedRecipeIndex(recipeKey);
+        if (pinnedIndex < 0)
+        {
+            return;
+        }
+
+        PinnedRecipeEntry entry = pinnedRecipes[pinnedIndex];
+        AdjustPinnedRecipeCount(recipeKey, entry.Recipe, -1);
     }
 
     private int FindPinnedRecipeIndex(string recipeKey)
@@ -1286,8 +1608,7 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
         for (int i = 0; i < pinnedRecipes.Count; i++)
         {
             if (pinnedRecipes[i] != null &&
-                pinnedRecipes[i].Recipe != null &&
-                pinnedRecipes[i].Recipe.Key == recipeKey)
+                pinnedRecipes[i].RecipeKey == recipeKey)
             {
                 return i;
             }
@@ -1977,7 +2298,7 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
         for (int i = 0; i < pinnedRecipes.Count; i++)
         {
             PinnedRecipeEntry pinnedRecipe = pinnedRecipes[i];
-            if (pinnedRecipe == null || pinnedRecipe.Recipe == null)
+            if (pinnedRecipe == null)
             {
                 Debug.LogWarning("[Pinned Recipes] A pinned recipe is unavailable.");
                 continue;
@@ -1996,10 +2317,64 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
                 recipeList.Add(separator);
             }
 
-            AddPinnedRecipeCard(recipeList, pinnedRecipe, atlas);
+            if (pinnedRecipe.Recipe == null)
+            {
+                AddUnavailablePinnedRecipeCard(recipeList, pinnedRecipe);
+            }
+            else
+            {
+                AddPinnedRecipeCard(recipeList, pinnedRecipe, atlas);
+            }
         }
 
         return panel;
+    }
+
+    private void AddUnavailablePinnedRecipeCard(
+        VisualElement recipeList,
+        PinnedRecipeEntry pinnedRecipe)
+    {
+        var row = new VisualElement();
+        row.style.flexDirection = FlexDirection.Row;
+        row.style.alignItems = Align.Center;
+        row.style.marginTop = 3f;
+        row.style.marginBottom = 3f;
+
+        var label = new Label("Unavailable recipe: " + pinnedRecipe.RecipeKey)
+        {
+            pickingMode = PickingMode.Ignore
+        };
+        label.style.fontSize = 12f;
+        label.style.color = new Color(0.72f, 0.78f, 0.83f, 1f);
+        label.style.flexGrow = 1f;
+        label.style.flexShrink = 1f;
+        label.style.minWidth = 0f;
+        label.style.whiteSpace = WhiteSpace.Normal;
+        row.Add(label);
+
+        if (pinnedRecipe.Count > 1)
+        {
+            var countLabel = new Label("x" + pinnedRecipe.Count)
+            {
+                pickingMode = PickingMode.Ignore
+            };
+            countLabel.style.fontSize = 12f;
+            countLabel.style.color = new Color(0.76f, 0.84f, 0.9f, 1f);
+            countLabel.style.marginLeft = 4f;
+            countLabel.style.flexShrink = 0f;
+            row.Add(countLabel);
+        }
+
+        var unpinButton = new Button
+        {
+            text = "Unpin"
+        };
+        unpinButton.clicked += () =>
+            OnUnavailableRecipeUnpinClicked(pinnedRecipe.RecipeKey);
+        unpinButton.style.marginLeft = 6f;
+        unpinButton.style.flexShrink = 0f;
+        row.Add(unpinButton);
+        recipeList.Add(row);
     }
 
     private void AddPinnedRecipeCard(
@@ -2468,15 +2843,31 @@ public sealed class PinnedRecipesPlugin : FortressCraftMod
         }
     }
 
+    [Serializable]
+    private sealed class PinnedRecipeState
+    {
+        public int schemaVersion;
+        public List<PersistedPinnedRecipe> entries;
+    }
+
+    [Serializable]
+    private sealed class PersistedPinnedRecipe
+    {
+        public string recipeKey;
+        public int count;
+    }
+
     private sealed class PinnedRecipeEntry
     {
-        public readonly CraftData Recipe;
+        public readonly string RecipeKey;
+        public CraftData Recipe;
         public int Count;
 
-        public PinnedRecipeEntry(CraftData recipe)
+        public PinnedRecipeEntry(string recipeKey, CraftData recipe, int count)
         {
+            RecipeKey = recipeKey;
             Recipe = recipe;
-            Count = 1;
+            Count = count;
         }
     }
 

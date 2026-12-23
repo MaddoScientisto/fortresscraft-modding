@@ -39,6 +39,7 @@ mods/**/plugin_*.dll
 /analysis/
 *.gpr
 *.rep/
+/docs/private/
 
 # Operating system files
 .DS_Store

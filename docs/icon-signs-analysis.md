@@ -5,8 +5,9 @@ hopper display modes for signs, and an experimental hopper projector with a
 plugin-generated translucent blue frustum beam. The latest Phoenix log traced
 the picker errors to `FetchEntity` being called on adjacent Air cells. The
 shared lookup now checks the live cube against Phoenix's `StorageHopper`
-terrain entry before fetching an entity, and checks below the sign/projector
-first. Phoenix calls `OnUpdateRotation` from `NodeWorkerThread` during a sign
+terrain entry or, when present, the optional Rubbish Hopper key before
+fetching an entity, and checks below the sign/projector first. Phoenix calls
+`OnUpdateRotation` from `NodeWorkerThread` during a sign
 rotation, so the override now only updates flags and schedules a Unity update;
 it no longer calls Unity component APIs from that worker thread. The sign uses
 a horizontal UV correction and matching count-text correction after the user
@@ -135,10 +136,16 @@ five faces. Before fetching an entity, the lookup compares the live cube to
 the runtime cube ID resolved from Phoenix's `StorageHopper` terrain key. The
 installed terrain data places the standard, logistics, mini, cryo,
 directional, and ore hoppers in that cube family; these variants share the
-`StorageHopper` entity type. If multiple hoppers touch the object, the first
-non-empty hopper in that order supplies the item. The projector display is
-initially refreshed from `UnityUpdate`, then refreshed during low-frequency
-entity updates, and is not stored separately from the hopper's contents.
+`StorageHopper` entity type. If the optional Rubbish Hopper package is loaded,
+the lookup also resolves its separate terrain key; its plugin entity derives
+from `StorageHopper`, so the projector uses the same read-only inventory scan.
+Neither mod has an assembly dependency on the other. If multiple hoppers touch
+the object, the first non-empty hopper in that order supplies the item. The
+projector display is
+initially refreshed from `UnityUpdate`; later low-frequency updates read the
+hopper's first item and count into a synchronized pending snapshot, which
+`UnityUpdate` applies to the Unity visuals. The display is not stored
+separately from the hopper's contents.
 Saved sign hopper mode clears its runtime item cache and now triggers a
 one-shot inventory refresh from `UnityUpdate` after its data and model are
 available, with low-frequency updates continuing to track later inventory
@@ -207,6 +214,15 @@ now only marks the projection for refresh and requests Unity/low-frequency
 updates; anchor and mesh creation is deferred to `UnityUpdate`. The plugin
 builds, and the user later confirmed the projector works in-game. The user did
 not separately report whether the log contained this exception.
+
+The recurring projector refresh now reads adjacent hopper contents during
+`LowFrequencyUpdate` but only publishes the item key, count, or empty-state
+message there. `UnityUpdate` consumes that snapshot and updates the atlas mesh,
+renderers, and count label on Unity's main thread. The count label is briefly
+deactivated while its text is rewritten, then reactivated; count changes are
+logged once to help distinguish a stale hopper read from a visual update
+failure. This is a thread-affinity fix based on static inspection; the updated
+polling behavior still needs the user's manual in-game test.
 
 ### Interaction UI
 
