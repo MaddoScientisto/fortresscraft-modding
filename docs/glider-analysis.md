@@ -4,16 +4,21 @@
 implemented for the inspected Phoenix 1.03c build. The user reports that the
 1-unit-per-second revision still allowed a death after exiting a high-momentum
 grapple and allowed turns that felt too sharp. This revision releases an
-active grapple when airborne glide input is held and adds horizontal
-momentum/turn limits; it needs a manual retest.
+active grapple when airborne glide input is held, makes a newly active grapple
+cancel the glide, gates re-gliding until Jump is released and pressed again,
+gradually eases descent speed, and relaxes horizontal momentum constraints.
+These changes need a manual retest.
 
 ## Goal and scope
 
 Add an equippable glider that reduces descent while the player holds the
 existing Jump action (Space by default). It activates only while airborne and
 descending, preserves the ordinary jump impulse, and provides no upward
-thrust. If the player is grappled, holding Jump with the equipped Glider
-releases the grapple before movement resolution without clearing velocity.
+thrust. If the player is grappled without an active glide session, holding
+Jump with the equipped Glider releases the grapple before movement resolution
+without clearing velocity. A grapple beginning during a glide cancels the
+glide; if Jump was held, the player must release it before pressing again to
+resume gliding or release the grapple.
 
 ## Findings
 
@@ -80,37 +85,54 @@ if glider-equipped
    and mVelocity.y < 0
    and not grounded, riding, orbiting, flying-through, jetpacking,
        in fluid/magma, or in anti-gravity:
-    mVelocity.y = max(mVelocity.y, -glideMaxFallSpeed * deltaTime)
+    if fall-speed envelope is uninitialized:
+        allowedFallSpeed = max(1, -mVelocity.y / deltaTime)
+    else:
+        allowedFallSpeed = max(1, allowedFallSpeed - 6 * deltaTime)
+    mVelocity.y = max(mVelocity.y, -allowedFallSpeed * deltaTime)
 ```
 
 The current implementation uses a maximum fall speed of 1 world unit per
-second, reduced from 5 and then 2.5 at the user's request. This remains a
-tuning value, not a measured balance value. The cap changes only the velocity
-carried into the next movement tick. The current tick's resolved position and
-collision result remain untouched; the fall-rate cap consequently begins on
-the next tick. Releasing Jump stops applying the cap, after which ordinary
-gravity accelerates the fall again. Fluid, magma, riding, orbiting,
-fly-through, anti-gravity, jetpack, and grounded states are excluded. When
-Jump is held in an otherwise valid airborne state, an active grapple or winch
-is released before movement data is copied.
+second, reduced from 5 and then 2.5 at the user's request. On glide entry, the
+plugin records the current descent speed as the starting point of a fall-speed
+envelope. It reduces the allowed speed by 6 world units per second squared
+toward the 1-unit-per-second target, avoiding an immediate speed cap when
+gliding begins during a fast fall. The envelope is applied as
+`allowedFallSpeed * deltaTime` because Phoenix stores per-tick movement in
+`mVelocity.y`. This is a tuning rate, not a measured balance value. Releasing
+Jump stops applying the envelope, after which ordinary gravity accelerates the
+fall again. Fluid, magma, riding, orbiting, fly-through, anti-gravity,
+jetpack, and grounded states are excluded. When Jump is held in an otherwise
+valid airborne state and the player was not already gliding, an active grapple
+or winch is released before movement data is copied.
 
 ### Grapple release and horizontal momentum
 
-When an equipped Glider's Jump input is held while airborne, the
-`UpdateMovement` prefix clears `mbGrapple` and `mbWinching` without changing
-`mVelocity`. Phoenix's `SurvivalGrapplingHook.Update()` observes that the
-reeling player is no longer grappled, enters its put-away state, and starts
-the hook's disable timer. This prevents `ApplyGrapple` from replacing the
-player's motion while keeping the velocity that existed at release.
+When an equipped Glider's Jump input is held while airborne and the player is
+not already gliding, the `UpdateMovement` prefix clears `mbGrapple` and
+`mbWinching` without changing `mVelocity`. Phoenix's
+`SurvivalGrapplingHook.Update()` observes that the reeling player is no longer
+grappled, enters its put-away state, and starts the hook's disable timer. This
+prevents `ApplyGrapple` from replacing the player's motion while keeping the
+velocity that existed at release.
+
+Conversely, if grapple/winch flags become active while a glide session exists,
+that session is ended. If Jump was held when this happens, a latch ignores the
+held input until the player releases Jump; only a subsequent press can start
+another glide or release the grapple. If Jump was already released at
+interruption, the next press is immediately eligible. A grapple started when
+no glide session exists retains the direct Jump-to-release behavior. The code
+uses the player's `mbGrapple`/`mbWinching` flags rather than the hook component
+state, which may lag the player's release by a frame.
 
 The glide session captures horizontal speed and direction when descent begins,
 or when glide input releases a grapple while airborne. A postfix on
-`UpdateMovementInput` applies a maximum turn rate of 35 degrees per second and
-keeps horizontal speed at or above 75% of the captured speed. The momentum
+`UpdateMovementInput` applies a maximum turn rate of 70 degrees per second and
+keeps horizontal speed at or above 50% of the captured speed. The momentum
 constraint is enabled only when starting horizontal speed exceeds 0.1 world
 units per second. Starting without meaningful horizontal momentum therefore
-still allows an in-place glide. These are initial tuning values and need
-manual adjustment based on playtesting.
+still allows an in-place glide. These provisional values soften the former
+35-degree/75% constraints and need manual adjustment based on playtesting.
 
 ### Fall-damage suppression
 
@@ -128,11 +150,10 @@ REA confirms `mbDisableFallDamage` is a public Boolean field and that
 token `0x04002b8c`, at IL offset 4075). The plugin's `UpdateMovement` prefix
 temporarily sets the native flag only when the equipped Glider is actively
 gliding: Jump input is allowed and held, and the player is airborne,
-descending, and outside the movement exclusions. It first releases any active
-grapple/winch, so the damage guard also applies on the first post-release
-movement update. A Harmony finalizer restores the previous flag value even if
-the original method exits early or throws. Ordinary falls and other damage
-paths are not disabled.
+descending, and outside the movement exclusions. When gliding releases an
+active grapple/winch, the guard applies on that same movement update. A
+Harmony finalizer restores the previous flag value even if the original method
+exits early or throws. Ordinary falls and other damage paths are not disabled.
 This is statically verified against Phoenix 1.03c; the new behavior still
 needs an in-game test.
 
@@ -212,9 +233,9 @@ In a disposable single-player world, verify:
 1. The Glider recipe appears and costs exactly one Tin Bar.
 2. The item can be dragged into a suit slot and auto-placed by the usual
    inventory-move action.
-3. Normal jump ascent is unchanged; holding Jump while descending caps the
-   fall at the new 1-unit-per-second limit, and releasing it restores ordinary
-   acceleration.
+3. Normal jump ascent is unchanged; holding Jump while descending gradually
+   reduces fall speed toward the 1-unit-per-second limit, and releasing it
+   restores ordinary acceleration.
 4. Holding Jump from takeoff does not produce a second jump or extra lift.
 5. In Survival mode, hold Jump while descending from a lethal height with the
    Glider equipped and confirm fall damage cannot kill the player. Compare
@@ -223,17 +244,21 @@ In a disposable single-player world, verify:
     equipped. Confirm the hook releases, existing momentum is retained, and
     the fall-damage guard applies while descending.
 7. Start gliding with horizontal momentum, try to stop and turn sharply, and
-    confirm movement keeps at least 75% of its starting speed while direction
+    confirm movement keeps at least 50% of its starting speed while direction
     changes are gradual. Start from rest and confirm in-place gliding remains
     possible.
-8. Grounded movement, riding, orbit/fly-through, fluid/magma, anti-gravity,
+8. While gliding, start a grapple. Confirm glide effects stop, Jump must be
+    released before pressing it again, then confirm the new press releases the
+    grapple while preserving momentum and resumes gliding when descending.
+9. Grounded movement, riding, orbit/fly-through, fluid/magma, anti-gravity,
     jetpack, pause/console/text input, unequip, respawn, and save/reload remain
     correct.
 
 The agent did not launch the game. The existing Mods directory symlink points
 to the workspace package, so rebuilding updates the deployed plugin without
-replacing that link or copying package files. The grapple release and
-horizontal momentum changes are not runtime-verified until the user tests them.
+replacing that link or copying package files. Reciprocal grapple/glide
+cancellation, jump gating, fall-speed easing, and horizontal momentum changes
+are not runtime-verified until the user tests them.
 
 ## Evidence and build identity
 

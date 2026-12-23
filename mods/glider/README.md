@@ -2,15 +2,19 @@
 
 Adds a non-stacking `SuitUpgrade` item named Glider. Craft one for one Tin Bar.
 Place it in the suit panel and hold the configured Jump action while descending
-to cap the fall speed at 1 world unit per second. While actively gliding, fall
-damage is suppressed for that movement update. The glider does not add lift or
-change the current jump.
+to gradually reduce the fall speed toward 1 world unit per second. The
+reduction rate is 6 world units per second squared, so engaging the Glider does
+not immediately brake a fast fall. While actively gliding, fall damage is
+suppressed for that movement update. The glider does not add lift or change the
+current jump.
 
-Holding Jump while airborne also releases an active grapple without clearing
-your velocity. If the glide starts with horizontal momentum above 0.1 units per
-second, it limits turns to 35 degrees per second and preserves at least 75% of
-the starting horizontal speed. Starting without horizontal momentum still
-allows gliding in place.
+Holding Jump while airborne releases an active grapple without clearing your
+velocity. Starting a grapple during a glide cancels the glide; release Jump and
+press it again before using the Glider to release that grapple. Horizontal
+momentum is retained: when gliding starts above 0.1 units per second, turns are
+limited to 70 degrees per second and speed cannot drop below 50% of the
+starting horizontal speed. Starting without horizontal momentum still allows
+gliding in place.
 
 The plugin patches only the Glider's suit-slot acceptance/auto-placement and
 the player's movement, grapple, and fall-damage paths. It requires Phoenix's
@@ -26,9 +30,8 @@ are emitted into this versioned package.
 
 ## Verification status
 
-The user reports that the previous 1-unit-per-second revision still allowed a
-death after exiting a high-momentum grapple and that steering felt too
-responsive. This revision releases the grapple while preserving velocity and
-adds horizontal turn/speed limits. It needs a manual retest after restarting
-Phoenix. The plugin builds locally with zero warnings or errors. No game
-installation files or save data are modified.
+The plugin builds locally with zero warnings or errors. This revision makes
+grapple and glide cancel each other, adds a Jump release/repress gate when a
+grapple interrupts gliding, softens horizontal momentum constraints, and
+gradually reduces descent speed. Restart Phoenix and manually retest these
+changes. No game installation files or save data are modified.

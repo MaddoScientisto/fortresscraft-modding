@@ -59,18 +59,22 @@ internal static class GliderPatches
 {
     private const string HarmonyId = "MaddoScientisto.Glider";
     private const float MaximumFallSpeed = 1.0f;
+    private const float GlideFallSpeedReductionRate = 6.0f;
     private const float MinimumInitialGlideMomentumSpeed = 0.1f;
-    private const float MinimumGlideMomentumSpeedRatio = 0.75f;
-    private const float MaximumGlideTurnRateDegreesPerSecond = 35f;
+    private const float MinimumGlideMomentumSpeedRatio = 0.5f;
+    private const float MaximumGlideTurnRateDegreesPerSecond = 70f;
 
     private static int sGliderItemId = -1;
     private static bool sGliderEquipped;
     private static bool sPatchesInstalled;
+    private static bool sGlideRequiresJumpRelease;
     private static LocalPlayerScript sGlideSessionPlayer;
     private static bool sGlideSessionActive;
     private static bool sGlideHasHorizontalMomentum;
     private static Vector2 sGlideDirection;
     private static float sGlideMinimumHorizontalSpeed;
+    private static bool sGlideFallSpeedLimitActive;
+    private static float sGlideFallSpeedLimit;
 
     internal static void Install(int gliderItemId)
     {
@@ -195,7 +199,12 @@ internal static class GliderPatches
         }
 
         Vector3 velocity = __instance.mVelocity;
-        float maximumFallDelta = MaximumFallSpeed * deltaTime;
+        float currentFallSpeed = -velocity.y / deltaTime;
+        float maximumFallSpeed = sGlideFallSpeedLimitActive
+            && sGlideSessionPlayer == __instance
+                ? sGlideFallSpeedLimit
+                : Mathf.Max(MaximumFallSpeed, currentFallSpeed);
+        float maximumFallDelta = maximumFallSpeed * deltaTime;
         if (velocity.y < -maximumFallDelta)
         {
             velocity.y = -maximumFallDelta;
@@ -212,10 +221,26 @@ internal static class GliderPatches
             return;
         }
 
+        bool jumpHeld = PhoenixInput.GetButton("Jump", null);
+        if (sGlideRequiresJumpRelease && !jumpHeld)
+        {
+            sGlideRequiresJumpRelease = false;
+        }
+
         __state = __instance.mbDisableFallDamage;
 
+        bool grappleActive = __instance.mbGrapple || __instance.mbWinching;
+        bool grappleInterruptedGlide = grappleActive
+            && sGlideSessionActive
+            && sGlideSessionPlayer == __instance;
+        if (grappleInterruptedGlide)
+        {
+            ResetGlideSession();
+            sGlideRequiresJumpRelease = jumpHeld;
+        }
+
         bool glideInput = CanUseGliderInput(__instance);
-        bool grappleCancelled = glideInput && (__instance.mbGrapple || __instance.mbWinching);
+        bool grappleCancelled = glideInput && grappleActive;
         if (grappleCancelled)
         {
             __instance.mbGrapple = false;
@@ -228,6 +253,7 @@ internal static class GliderPatches
                 || grappleCancelled
                 || (sGlideSessionActive && sGlideSessionPlayer == __instance));
         UpdateGlideSession(__instance, maintainGlideSession, Time.deltaTime);
+        UpdateGlideFallSpeedLimit(__instance, gliding, Time.deltaTime);
 
         if (gliding)
         {
@@ -319,6 +345,35 @@ internal static class GliderPatches
             : 0f;
     }
 
+    private static void UpdateGlideFallSpeedLimit(
+        LocalPlayerScript player,
+        bool gliding,
+        float deltaTime)
+    {
+        if (!gliding
+            || deltaTime <= 0f
+            || !sGlideSessionActive
+            || sGlideSessionPlayer != player)
+        {
+            sGlideFallSpeedLimitActive = false;
+            sGlideFallSpeedLimit = 0f;
+            return;
+        }
+
+        if (!sGlideFallSpeedLimitActive)
+        {
+            float currentFallSpeed = -player.mVelocity.y / deltaTime;
+            sGlideFallSpeedLimit = Mathf.Max(MaximumFallSpeed, currentFallSpeed);
+            sGlideFallSpeedLimitActive = true;
+            return;
+        }
+
+        sGlideFallSpeedLimit = Mathf.MoveTowards(
+            sGlideFallSpeedLimit,
+            MaximumFallSpeed,
+            GlideFallSpeedReductionRate * deltaTime);
+    }
+
     private static void ResetGlideSession()
     {
         sGlideSessionPlayer = null;
@@ -326,6 +381,8 @@ internal static class GliderPatches
         sGlideHasHorizontalMomentum = false;
         sGlideDirection = Vector2.zero;
         sGlideMinimumHorizontalSpeed = 0f;
+        sGlideFallSpeedLimitActive = false;
+        sGlideFallSpeedLimit = 0f;
     }
 
     private static Vector2 TurnDirectionToward(
@@ -356,6 +413,7 @@ internal static class GliderPatches
     {
         return player != null
             && sGliderEquipped
+            && !sGlideRequiresJumpRelease
             && CanGlideInput()
             && !player.mbGrounded
             && player.mnRiddenColliderIndex < 0

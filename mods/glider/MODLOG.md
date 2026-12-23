@@ -42,8 +42,8 @@ Plugin source stays in `mods\glider-plugin`; its built plugin and
   The ordinary airborne-input path uses a `60 * deltaTime` response
   coefficient, which can almost replace horizontal velocity with the
   requested direction each frame. The plugin filters that result before
-  collision resolution, limiting heading changes to 35 degrees per second and
-  retaining at least 75% of horizontal speed captured at glide start when it
+  collision resolution, limiting heading changes to 70 degrees per second and
+  retaining at least 50% of horizontal speed captured at glide start when it
   was above 0.1 units per second.
 - When an equipped Glider's Jump input is held while airborne, the movement
   prefix clears `mbGrapple` and `mbWinching` before Phoenix copies them into
@@ -51,6 +51,15 @@ Plugin source stays in `mods\glider-plugin`; its built plugin and
   `SurvivalGrapplingHook.Update` path observes `mbGrapple == false` during
   reeling, starts the grapple-hook disable timer, and moves the hook to its
   put-away state.
+- If grapple/winch flags become active during a glide session, that session is
+  ended. If Jump was held at interruption, a release is required before a
+  fresh Jump press can release the grapple and start a new glide. A grapple
+  begun without a preceding glide can still be released by holding Jump.
+- On glide entry, the plugin initializes its fall-speed envelope from the
+  current descent speed, then reduces the allowed speed toward 1 world unit
+  per second at 6 units per second squared. The scoped fall-damage guard stays
+  active during valid glide input, including while the envelope is reducing
+  high descent speed.
 - `PhoenixInput.GetButton("Jump", null)` and the game's pause, cursor, console,
   text-input, and movement-allowed guards are used instead of a hard-coded key.
 - `ManufacturerRecipes.xml` is a supported recipe-set filename and
@@ -65,8 +74,10 @@ units-per-second cap, which the user confirmed worked. The user later reported
 that the revised 2.5-unit cap still felt too fast. The 1-unit cap and
 fall-damage guard were then tested by the user, who reported a death after
 exiting a high-momentum grapple and overly responsive steering. This revision
-adds grapple release and horizontal inertia; its 35-degree turn limit and
-75%-of-starting-speed floor are initial tuning values pending manual retest.
+adds reciprocal grapple/glide cancellation with a Jump release/repress gate,
+gradual reduction of descent speed, and softer horizontal inertia: a
+70-degree-per-second turn limit and 50%-of-starting-speed floor. These tuning
+values and cancellation behavior need manual retest.
 
 `dotnet build mods\glider-plugin\Glider.Plugin.csproj --configuration Release`
 succeeded for this revision with zero warnings and errors. Both XML files
@@ -76,6 +87,6 @@ the pinned Harmony 2.4.2 .NET Framework 4.7.2 asset.
 
 The agent did not launch the game. The existing Mods directory symlink points
 to the workspace package, so rebuilding updates the deployed files without
-replacing that link or copying package files. Grapple release, momentum
-preservation, and steering limits need a manual retest after restarting
-Phoenix.
+replacing that link or copying package files. Reciprocal grapple/glide
+cancellation, jump gating, fall-speed easing, momentum preservation, and
+steering need a manual retest after restarting Phoenix.
