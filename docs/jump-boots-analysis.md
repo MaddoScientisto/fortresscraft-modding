@@ -45,10 +45,11 @@ exists, not that Phoenix's current player inventory or survival HUD uses it.
 
 The native mod API inspected for this build exposes entity, UI, mob, ore, and
 item-action hooks, but no dedicated mod item/equipment registration method.
-The documented mod XML loader does not load a mod-provided `Items.xml`.
-Therefore an XML-only recipe and terrain entry are not enough to make a new
-wearable item appear in the player's inventory or equipment UI. Runtime item
-registration and the actual player-facing equipment path remain to be proven.
+This note is based on Phoenix 1.03a and predates the 1.03c finding that the
+native loader reads mod `Xml\Items.xml` as `OverrideItemEntry[]`; see the
+[Glider analysis](./glider-analysis.md). Item XML support does not by itself
+admit a custom ID into the hard-coded suit-panel list, so the actual
+player-facing equipment path still needs a focused patch and runtime test.
 
 ### Candidate boot assets
 

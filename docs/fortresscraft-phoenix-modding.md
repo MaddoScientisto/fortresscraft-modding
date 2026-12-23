@@ -299,6 +299,7 @@ paths and types:
 | Mod file | Deserialized type | Root and record element | Notes |
 |---|---|---|---|
 | `mod.config` | `ModConfiguration` | `ModConfiguration` | Mod metadata. |
+| `Xml\Items.xml` | `OverrideItemEntry[]` | `ArrayOfItemEntry` / `ItemEntry` | Supported by the inspected Phoenix 1.03c loader; new keys need the author's ID prefix and Phoenix assigns numeric IDs. |
 | `Xml\TerrainData.xml` | `OverrideTerrainDataEntry[]` | `ArrayOfTerrainDataEntry` / `TerrainDataEntry` | Wrapper type keeps the base terrain element names. |
 | `Xml\Ores.xml` | `ModCustomOreGenerationParams[]` | Expected `ArrayOfModCustomOreGenerationParams` / `ModCustomOreGenerationParams` | Type/root are inferred from the loader's `ReadXML` type argument; no shipped Ores example was found to verify the serialized root. |
 | `Xml\<FileName>` from the base `RecipeSets.xml` | `OverrideCraftData[]` | `ArrayOfCraftData` / `CraftData` | Only recipe-set filenames already defined by the game are iterated. |
@@ -306,11 +307,10 @@ paths and types:
 | `Xml\Handbook\{Survival,Creative,AvailableResearch,CompletedResearch}\*.xml` | `Handbook.Chapter` | `Chapter` | Separate `HandbookXML` loader scans these mod handbook chapter folders. |
 
 Do not treat arbitrary XML files as supported mod inputs. The inspected
-`ModManager` path does not load mod `Items.xml`, `Research.xml`, or
-`RecipeSets.xml`; those are base-data inputs. Recipes may refer to existing
-research and scan names, but the inspected XML route does not add their
-definitions. A plugin could implement its own file parser, which is outside
-these native formats. Handbook files are a separate, explicit path in
+Phoenix 1.03c `ModManager` path loads mod `Items.xml`, but does not load mod
+`Research.xml` or `RecipeSets.xml`; those remain base-data inputs. Recipes may
+refer to existing research and scan names, but the inspected XML route does not
+add research definitions. Handbook files are a separate, explicit path in
 `HandbookXML`, not a general `ModManager` XML input. Handbook page paragraphs
 contain literal text and structured links; the XML schema does not provide a
 runtime calculation or placeholder language.

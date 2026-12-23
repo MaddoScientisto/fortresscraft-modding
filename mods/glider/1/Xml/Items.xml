@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ArrayOfItemEntry xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <ItemEntry>
+    <Key>MaddoScientisto.Glider</Key>
+    <Name>Glider</Name>
+    <Plural>Gliders</Plural>
+    <Type>ItemSingle</Type>
+    <Object>UnknownItem</Object>
+    <Sprite>MaddoScientisto.Glider</Sprite>
+    <Category>SuitUpgrade</Category>
+    <Description>A compact glider module that slows your descent while Jump is held.</Description>
+  </ItemEntry>
+</ArrayOfItemEntry>

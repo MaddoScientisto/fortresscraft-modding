@@ -14,6 +14,7 @@
 
 # Locally built mod plugin assemblies remain in the workspace for deployment.
 mods/**/plugin_*.dll
+mods/**/0Harmony.dll
 
 # IDE state
 .vs/
