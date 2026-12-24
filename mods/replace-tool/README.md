@@ -42,11 +42,13 @@ inventory can cover the recipe cost for the whole eligible area. Each
 successfully started replacement consumes one placement recipe even if the
 destination block is already in inventory.
 
-The removed terrain block is returned to inventory once the new block is
-observed in place. If inventory insertion fails, the block is dropped at the
-replaced cell. Phoenix's normal Build Gun behavior differs: demolition of an
-eligible decoration drops one Construction Paste rather than returning the
-original block.
+Once the new block is observed in place, the tool returns Phoenix's break
+yield, not the removed block itself. `TerrainData.GetCubeDropType` resolves
+configured cube/item drops and quantities. If it yields no stack, the tool
+mirrors the Build Gun's Decoration rule (one Construction Paste) and
+`GenericPipe` rule. A full yield is added to inventory only when it fits;
+otherwise it is dropped at the replaced cell. A block with no Phoenix break
+yield returns nothing.
 
 ## Build
 
@@ -71,21 +73,26 @@ screen appear and that F8 restores the previously active tool. Without the
 tool in inventory, F8 should not activate the mode.
 
 Test all three area sizes and the filtered picker. Check that the scanner
-display and `[ReplaceTool]` log report each selected size, and compare the
-preview's exact-match target count with the surroundings. Check the mouse and
-controller actions with inversion both enabled and disabled. Verify that the
-pointer appears, clicking a cosmetic selects it, and Close, Escape, Secondary
-Tool, and F8 exit cleanly. Check that wheel-up/down cycles area size and that
-the preview outlines only the matching eligible targets and disappears for
-invalid targets and while the picker is open. Verify exact matching on all six
-hit faces, insufficient-paste abort, protected cells, ore/machine exclusions,
-per-cell paste costs, inventory return, and overflow drops. Check the current
-Phoenix `Player.log` after testing.
+display and `[ReplaceTool]` log report each selected size, that option values
+are green, and that the live Construction Paste count is visibly distinct
+and updates when paste is spent. Compare the preview's exact-match target
+count with the surroundings. Check the mouse and controller actions with
+inversion both enabled and disabled. Verify that the pointer appears,
+clicking a cosmetic selects it, and Close, Escape, Secondary Tool, and F8
+exit cleanly. Check that wheel-up/down cycles area size and that the preview
+outlines only the matching eligible targets and disappears for invalid
+targets and while the picker is open. Verify exact matching on all six hit
+faces, insufficient-paste abort, protected cells, ore/machine exclusions,
+and per-cell paste costs. Verify the source's configured Phoenix break yield,
+including Decoration and `GenericPipe` fallbacks, no-yield blocks, and a full
+inventory causing the entire yield to drop at the replaced cell. Check the
+current Phoenix `Player.log` after testing.
 
 The Release plugin currently builds with zero warnings and errors. The
 user confirmed the redesigned mode loads and the picker opens, but the pointer
 was invisible. The pointer, click selection, wheel control, and area preview
 changes are build-verified and still need the user's manual test. Scanner
 display, paste charging, area replacement, and returned-block behavior also
-remain runtime checks. The transparent 64x64 item icon was AI-generated for
+remain runtime checks, including break-yield delivery and scanner colors. The
+transparent 64x64 item icon was AI-generated for
 this mod.

@@ -71,13 +71,19 @@ inventory has enough Construction Paste for the operation.
   total cost for the eligible cells. An insufficient inventory aborts the
   whole area. Each successfully started cell then consumes one placement
   recipe through `CraftingManager.AttemptToCraft`.
-- The plugin returns the exact removed terrain type/value to inventory only
-  after the destination is observed at that cell. If inventory insertion
-  fails, the block is dropped at the replaced cell. A queued change that
-  cannot be confirmed within ten seconds is logged and does not return the
-  old block. If a later per-cell charge unexpectedly fails after a cell was
-  dug, restoration of the original cell is queued and reported; earlier
-  cells in the area may already have been applied.
+- After the destination is observed at a cell, the plugin resolves and
+  delivers Phoenix's break yield rather than returning the removed terrain
+  cube. `TerrainData.GetCubeDropType` resolves `TypeDroppedOnDig`,
+  `ItemDroppedOnDig`, and `QuantityDroppedOnDig`; if it yields no stack, the
+  plugin mirrors the Build Gun's one-Construction-Paste Decoration drop and
+  its `GenericPipe` self-drop with the value reduced modulo four. The full
+  yield is added to inventory only when `GetReceiveCapacity` says it fits;
+  otherwise the complete stack is dropped at the cell. A source with no
+  Phoenix break yield returns nothing. A destination that cannot be confirmed
+  within ten seconds receives no yield. If a later per-cell charge
+  unexpectedly fails after a cell was dug, restoration of the original cell
+  is queued and reported; earlier cells in the area may already have been
+  applied.
 
 ## Alternative design: powered replacement machine
 
@@ -255,16 +261,33 @@ recipe. For this mod, eligible picker recipes are paste-only, and replacement
 always charges that recipe per changed cell even if the player already has a
 matching destination block item.
 
-Normal Build Gun demolition of an eligible `Decoration` returns one
-Construction Paste as a world drop rather than the original block. The
-Replace Tool deliberately differs: its contract is to return the removed
-terrain block to inventory and drop it only when inventory insertion fails.
+In the inspected Phoenix 1.03c `PlayerBuilder.BuildOrDelete` path,
+`BuildPermissionScript.ShouldDropBlock` gates yields, an eligible
+`Decoration` drops one Construction Paste, and `GenericPipe` drops itself
+with its value reduced modulo four. The shipped `TerrainData.GetCubeDropType`
+helper returns an `ItemBase` and resolves the entry/value `TypeDroppedOnDig`,
+`ItemDroppedOnDig`, and `QuantityDroppedOnDig` fields. The Replace Tool uses
+that helper and mirrors the Build Gun's special cases when no positive
+configured yield is returned; it never returns the replaced cube wholesale.
+
+The result is checked against `PlayerInventory.GetReceiveCapacity`. When the
+complete stack does not fit, it is sent through the generic
+`ItemManager.instance.DropItem(ItemBase, ...)` path at the replaced cell.
+This avoids attempting to insert a stack that cannot fit and then duplicating
+it with a world drop if inventory insertion partially succeeds.
 
 The handheld scanner's display is not `ResearchScanningView`. The runtime
 clones Phoenix's built-in handheld scanner, disables the clone's behaviors,
 hides the original while replacement mode is active, and tries to attach
 replacement text to a child named `Scanner Text` or a screen-named child.
 Whether this is visible and correctly oriented has not been proven in-game.
+
+Construction Paste is a terrain cube, not an `ItemEntry`. Resolve its
+`TerrainDataEntry.CubeType` and default value after the terrain catalog is
+available, then count it with
+`PlayerInventory.GetCubeTypeCountValue(ushort, ushort)`. Looking it up through
+`ItemEntry.GetIDFromKey` returns no item ID and must not block plugin
+registration.
 
 The picker uses a Unity UI Toolkit overlay on the `Mission Status (Toolkit)`
 document. Icon Signs' atlas lookup informed the icon rendering, but its picker
@@ -466,8 +489,10 @@ disabled:
 1. Confirm the pointer appears; click a cosmetic and verify it is selected.
    Confirm the Close button, Escape, `SecondaryTool`, and F8 close/exit cleanly.
 2. Confirm wheel-up and wheel-down cycle the area sizes; the scanner display
-   and log should report the selected size. `Pick` should do the same for
-   controller use and browse options while the picker is open.
+   and log should report the selected size. Verify option values are green
+   and the live Construction Paste count is visibly distinct and updates
+   after paste is spent. `Pick` should do the same for controller use and
+   browse options while the picker is open.
 3. Aim at valid terrain and confirm the preview outlines only eligible,
    exact-matching cells. A larger area can legitimately contain only one
    matching target. The log reports the configured area and matching count.
@@ -479,8 +504,10 @@ disabled:
 5. Verify ore, machines, protected cells, non-matching neighbors, and
    Build-Gun-ineligible targets stay untouched.
 6. Verify a lack of enough paste aborts the whole area. With enough paste,
-   confirm each replacement charges exactly one eligible recipe and the
-   removed block enters inventory or appears as an overflow drop.
+   confirm each replacement charges exactly one eligible recipe and returns
+   the source block's Phoenix break yield, including configured types and
+   quantities. Verify that blocks with no break yield are not returned and
+   that a yield stack which cannot fit is dropped at the replaced cell.
 7. Inspect the current Phoenix `Player.log` for plugin, input, UI, build, and
    inventory errors. Report the result before claiming runtime success.
 

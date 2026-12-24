@@ -38,6 +38,7 @@ internal sealed class ReplaceToolRuntime : MonoBehaviour
 {
     private const KeyCode ModeKey = KeyCode.F8;
     private const string PickerInputRulesName = "MaddoScientisto.ReplaceTool.Picker";
+    private const string GenericPipeKey = "GenericPipe";
     private const float ScannerSwitchTimeoutSeconds = 5f;
     private const float ReplacementTimeoutSeconds = 10f;
 
@@ -83,6 +84,8 @@ internal sealed class ReplaceToolRuntime : MonoBehaviour
         new List<MeshRenderer>(25);
 
     private int mToolItemId = -1;
+    private ushort mPasteCubeType;
+    private ushort mPasteCubeValue;
     private int mSuppressPrimaryUntilFrame;
     private int mLastLoggedPreviewAreaSizeIndex = -1;
     private int mLastLoggedPreviewTargetCount = -1;
@@ -396,7 +399,24 @@ internal sealed class ReplaceToolRuntime : MonoBehaviour
             return false;
         }
 
+        TerrainDataEntry pasteEntry =
+            FindTerrainEntry(ReplaceToolCatalog.ConstructionPasteKey);
+        if (pasteEntry == null || pasteEntry.CubeType == 0)
+        {
+            if (!mCatalogErrorLogged)
+            {
+                Debug.LogError(
+                    "[ReplaceTool] Phoenix's Construction Paste terrain entry is unavailable; "
+                    + "the cosmetic catalog cannot be initialized.");
+                mCatalogErrorLogged = true;
+            }
+
+            return false;
+        }
+
         mOptions = options;
+        mPasteCubeType = pasteEntry.CubeType;
+        mPasteCubeValue = TerrainData.GetDefaultValue(mPasteCubeType);
         if (mSelectedOption == null)
         {
             mSelectedOption = mOptions[0];
@@ -548,8 +568,14 @@ internal sealed class ReplaceToolRuntime : MonoBehaviour
         string pickerInstructions = mPicker == null
             ? "RIGHT: cosmetics"
             : "CLICK: choose   RIGHT/Esc: close";
+        int areaSize = AreaSizes[mAreaSizeIndex];
+        int pasteCount = mModeLocalPlayer.mPlayer.mInventory.GetCubeTypeCountValue(
+            mPasteCubeType,
+            mPasteCubeValue);
         string text =
-            $"REPLACE TOOL\n{AreaSizes[mAreaSizeIndex]}x{AreaSizes[mAreaSizeIndex]}  |  {mSelectedOption.Name}\n"
+            $"REPLACE TOOL\n<color=#72E879>{areaSize}x{areaSize}</color>  |  "
+            + $"<color=#72E879>{mSelectedOption.Name}</color>\n"
+            + $"PASTE: <color=#FFC857>{pasteCount}</color>\n"
             + $"LEFT: replace   WHEEL/PICK: area\n{pickerInstructions}\nF8: exit";
         if (text != mLastScannerText)
         {
@@ -672,6 +698,7 @@ internal sealed class ReplaceToolRuntime : MonoBehaviour
             textRenderer.sharedMaterial = font.material;
         }
 
+        mScannerText.richText = true;
         mLastScannerText = null;
         return true;
     }
@@ -1305,7 +1332,7 @@ internal sealed class ReplaceToolRuntime : MonoBehaviour
                 {
                     Debug.LogError(
                         $"[ReplaceTool] Replacement at {pending.X},{pending.Y},{pending.Z} "
-                        + "could not be confirmed; the removed block was not returned.");
+                        + "could not be confirmed; its Phoenix break yield was not delivered.");
                     mPendingReplacements.RemoveAt(i);
                 }
 
@@ -1317,7 +1344,7 @@ internal sealed class ReplaceToolRuntime : MonoBehaviour
             if (currentType == pending.DestinationType
                 && currentValue == pending.DestinationValue)
             {
-                ReturnReplacedBlock(pending);
+                ReturnBreakYield(pending);
                 mPendingReplacements.RemoveAt(i);
                 continue;
             }
@@ -1327,29 +1354,105 @@ internal sealed class ReplaceToolRuntime : MonoBehaviour
                 Debug.LogError(
                     $"[ReplaceTool] Replacement at {pending.X},{pending.Y},{pending.Z} "
                     + $"was not confirmed (observed {currentType}:{currentValue}); "
-                    + "the removed block was not returned.");
+                    + "its Phoenix break yield was not delivered.");
                 mPendingReplacements.RemoveAt(i);
             }
         }
     }
 
-    private static void ReturnReplacedBlock(PendingReplacement pending)
+    private static void ReturnBreakYield(PendingReplacement pending)
     {
-        var oldBlock = new ItemCubeStack(
-            pending.SourceType,
-            pending.SourceValue,
-            1);
-        if (pending.Inventory != null && pending.Inventory.AddItem(oldBlock))
+        if (!BuildPermissionScript.ShouldDropBlock(pending.SourceType))
         {
-            Debug.Log(
-                $"[ReplaceTool] Returned removed block {pending.SourceType}:{pending.SourceValue} to inventory.");
             return;
         }
 
-        DroppedItemData dropped = ItemManager.DropNewCubeStack(
+        ItemBase breakYield = TerrainData.GetCubeDropType(
             pending.SourceType,
-            pending.SourceValue,
-            1,
+            pending.SourceValue);
+        int breakYieldAmount = breakYield == null
+            ? 0
+            : ItemBaseUtil.GetAmount(breakYield);
+        if (breakYieldAmount <= 0)
+        {
+            TerrainDataEntry sourceEntry = FindTerrainEntry(pending.SourceType);
+            if (sourceEntry != null
+                && sourceEntry.Category == MaterialCategories.Decoration)
+            {
+                TerrainDataEntry pasteEntry =
+                    FindTerrainEntry(ReplaceToolCatalog.ConstructionPasteKey);
+                if (pasteEntry == null || pasteEntry.CubeType == 0)
+                {
+                    Debug.LogError(
+                        "[ReplaceTool] Phoenix's decoration break rule requires Construction Paste, "
+                        + "but its terrain entry could not be resolved.");
+                    return;
+                }
+
+                breakYield = new ItemCubeStack(
+                    pasteEntry.CubeType,
+                    TerrainData.GetDefaultValue(pasteEntry.CubeType),
+                    1);
+            }
+            else if (sourceEntry != null
+                && string.Equals(
+                    sourceEntry.Key,
+                    GenericPipeKey,
+                    StringComparison.Ordinal))
+            {
+                breakYield = new ItemCubeStack(
+                    pending.SourceType,
+                    (ushort)(pending.SourceValue % 4),
+                    1);
+            }
+            else
+            {
+                return;
+            }
+
+            breakYieldAmount = ItemBaseUtil.GetAmount(breakYield);
+        }
+
+        if (breakYieldAmount <= 0)
+        {
+            Debug.LogError(
+                $"[ReplaceTool] Phoenix returned an invalid break yield for "
+                + $"terrain {pending.SourceType}:{pending.SourceValue}.");
+            return;
+        }
+
+        PlayerInventory inventory = pending.Inventory;
+        int receiveCapacity = inventory == null
+            ? 0
+            : inventory.GetReceiveCapacity(breakYield);
+        if (inventory != null && receiveCapacity >= breakYieldAmount)
+        {
+            if (inventory.AddItem(breakYield))
+            {
+                Debug.Log(
+                    $"[ReplaceTool] Returned Phoenix's break yield for "
+                    + $"terrain {pending.SourceType}:{pending.SourceValue} to inventory.");
+                return;
+            }
+
+            Debug.LogError(
+                $"[ReplaceTool] Inventory rejected the full break yield for "
+                + $"terrain {pending.SourceType}:{pending.SourceValue} after capacity preflight; "
+                + "no world drop was spawned to avoid duplicating a partial insertion.");
+            return;
+        }
+
+        ItemManager itemManager = ItemManager.instance;
+        if (itemManager == null)
+        {
+            Debug.LogError(
+                $"[ReplaceTool] Could not drop Phoenix's break yield for "
+                + $"terrain {pending.SourceType}:{pending.SourceValue}; ItemManager is unavailable.");
+            return;
+        }
+
+        DroppedItemData dropped = itemManager.DropItem(
+            breakYield,
             pending.X,
             pending.Y,
             pending.Z,
@@ -1357,14 +1460,54 @@ internal sealed class ReplaceToolRuntime : MonoBehaviour
         if (dropped == null)
         {
             Debug.LogError(
-                $"[ReplaceTool] Could not return removed block {pending.SourceType}:{pending.SourceValue}; "
-                + "inventory was full and the world drop failed.");
+                $"[ReplaceTool] Could not drop Phoenix's break yield for "
+                + $"terrain {pending.SourceType}:{pending.SourceValue}; "
+                + "the full stack did not fit in inventory and the world drop failed.");
         }
         else
         {
             Debug.Log(
-                $"[ReplaceTool] Dropped removed block {pending.SourceType}:{pending.SourceValue}; inventory was full.");
+                $"[ReplaceTool] Dropped Phoenix's break yield for "
+                + $"terrain {pending.SourceType}:{pending.SourceValue}; "
+                + "the full stack did not fit in inventory.");
         }
+    }
+
+    private static TerrainDataEntry FindTerrainEntry(ushort cubeType)
+    {
+        if (TerrainData.mEntries == null)
+        {
+            return null;
+        }
+
+        foreach (TerrainDataEntry entry in TerrainData.mEntries)
+        {
+            if (entry != null && entry.CubeType == cubeType)
+            {
+                return entry;
+            }
+        }
+
+        return null;
+    }
+
+    private static TerrainDataEntry FindTerrainEntry(string key)
+    {
+        if (TerrainData.mEntries == null || string.IsNullOrWhiteSpace(key))
+        {
+            return null;
+        }
+
+        foreach (TerrainDataEntry entry in TerrainData.mEntries)
+        {
+            if (entry != null
+                && string.Equals(entry.Key, key, StringComparison.Ordinal))
+            {
+                return entry;
+            }
+        }
+
+        return null;
     }
 
     private static bool IsBuildActionProtected(

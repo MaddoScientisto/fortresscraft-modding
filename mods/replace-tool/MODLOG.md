@@ -57,11 +57,17 @@ Construction Paste cosmetic picker.
 - `PlayerBuilder.BuildImmediate(long,long,long,ushort,ushort)` queues the
   destination terrain and returns no success result. After a successful
   expected-block dig and recipe charge, the plugin watches the segment for
-  the destination before returning the old cube.
-- `PlayerInventory.AddItem(ItemBase)` reports whether the old block was
-  accepted. On rejection, the current implementation uses
-  `ItemManager.DropNewCubeStack` at the replaced voxel. A ten-second
-  destination-confirmation timeout logs an error and withholds the old block.
+  the destination before delivering a break yield.
+- `TerrainData.GetCubeDropType(ushort, ushort)` returns an `ItemBase` and
+  resolves the terrain/value `TypeDroppedOnDig`, `ItemDroppedOnDig`, and
+  `QuantityDroppedOnDig` data. The inspected `PlayerBuilder.BuildOrDelete`
+  path also drops one Construction Paste for `Decoration` and a
+  `GenericPipe` stack with its value reduced modulo four.
+- The plugin preflights the complete yield with
+  `PlayerInventory.GetReceiveCapacity(ItemBase)`. It adds the stack only when
+  it fits; otherwise it uses the generic
+  `ItemManager.instance.DropItem(ItemBase, ...)` path at the replaced voxel.
+  A ten-second destination-confirmation timeout withholds the yield.
 
 ## Asset and verification
 
@@ -90,7 +96,7 @@ through that link.
   field-craftable recipe is Construction Paste-only.
 - Implemented exact-match 1x1/3x3/5x5 face-parallel replacement, whole-area
   resource preflight, per-cell recipe charging, base-protection checks, and
-  delayed return of the old terrain block.
+  delayed delivery of Phoenix's break yield.
 - The plugin Release build passed against the inspected Phoenix managed
   assemblies with zero warnings and errors. The existing local symlink still
   points to this workspace package.
@@ -168,3 +174,41 @@ through that link.
 - Release build and user retest are pending. The latest log established that
   input dispatch works, but did not show whether the area mode changed or
   identify the aimed block.
+
+## Break-yield returns and colored scanner status
+
+- Replaced wholesale return of the removed terrain cube with Phoenix's
+  `TerrainData.GetCubeDropType` result. Positive configured item/cube drops
+  preserve their type and quantity; the Build Gun's Decoration paste drop
+  and `GenericPipe` value-normalization cases are mirrored when the helper
+  yields no positive stack. Blocks with no break yield return no item.
+- The complete result is preflighted with `PlayerInventory.GetReceiveCapacity`.
+  It is inserted only if it fits; otherwise `ItemManager.instance.DropItem`
+  drops the full result at the replaced cell. The preflight avoids a
+  partial-insert-plus-full-drop duplication path.
+- The scanner text now displays the live Construction Paste inventory count
+  in amber. The area size and selected cosmetic value are green; rich text is
+  enabled on the scanner's `TextMesh`.
+- Static API contracts were checked against the installed Phoenix 1.03c
+  `Assembly-CSharp.dll` and shipped `TerrainData.xml`. The Release plugin
+  build passed with zero warnings and errors. No runtime test was performed
+  for break-yield delivery or scanner colors; keep these pending until the
+  user verifies them in Phoenix.
+
+## 2026-12-24 - Fix Construction Paste display lookup
+
+- The latest user-run `Player.log` showed Replace Tool registration aborting
+  because `Initialize` queried `ItemEntry.GetIDFromKey("ConstructionPaste")`
+  and threw when it returned no item ID. That key identifies a terrain entry,
+  not an `ItemEntry`, so the exception prevented the whole plugin from
+  registering.
+- Removed the paste lookup from plugin initialization. After the cosmetic
+  catalog is available, the runtime resolves the Construction Paste
+  `TerrainDataEntry` and its default cube value; the display count now uses
+  `PlayerInventory.GetCubeTypeCountValue` for that cube type/value. Missing
+  terrain data is reported as a catalog error instead of aborting mod
+  registration.
+- The Release build succeeded with zero warnings and errors. A fresh
+  user-run world load is still required to verify the new
+  `[ReplaceTool] Registered F8 mode` log and paste count. No game was launched
+  or controlled here.

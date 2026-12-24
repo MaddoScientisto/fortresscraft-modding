@@ -41,7 +41,7 @@ internal sealed class ReplaceToolOption
 
 internal static class ReplaceToolCatalog
 {
-    private const string ConstructionPasteKey = "ConstructionPaste";
+    internal const string ConstructionPasteKey = "ConstructionPaste";
     private const string ResearchIconAtlasResourceName = "ResearchIconAtlas";
     private static readonly BindingFlags EntryFieldFlags = BindingFlags.Instance | BindingFlags.Public;
 
