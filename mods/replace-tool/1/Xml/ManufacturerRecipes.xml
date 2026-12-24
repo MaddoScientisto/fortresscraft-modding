@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ArrayOfCraftData xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <CraftData>
+    <Key>MaddoScientisto.ReplaceToolRecipe</Key>
+    <Category>consumables</Category>
+    <Tier>0</Tier>
+    <CraftedKey>MaddoScientisto.ReplaceTool</CraftedKey>
+    <CraftedAmount>1</CraftedAmount>
+    <Costs>
+      <CraftCost>
+        <Key>TinBar</Key>
+        <Amount>1</Amount>
+      </CraftCost>
+    </Costs>
+    <Description>Craft a switchable terrain replacement tool.</Description>
+    <Hint>Keep the tool in your inventory and press F8 to switch modes. Primary Tool replaces, mouse wheel or Pick cycles 1x1/3x3/5x5, and Secondary Tool opens the cosmetic picker.</Hint>
+    <CanCraftAnywhere>true</CanCraftAnywhere>
+  </CraftData>
+</ArrayOfCraftData>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ArrayOfItemEntry xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <ItemEntry>
+    <Key>MaddoScientisto.ReplaceTool</Key>
+    <Name>Replace Tool</Name>
+    <Plural>Replace Tools</Plural>
+    <Type>ItemSingle</Type>
+    <Object>UnknownItem</Object>
+    <Sprite>MaddoScientisto.ReplaceTool</Sprite>
+    <Category>Consumable</Category>
+    <Description>Keep this reusable tool in your inventory and press F8 to switch modes. Primary Tool replaces, mouse wheel or Pick changes area size, and Secondary Tool opens the cosmetic picker.</Description>
+    <ItemAction>Custom</ItemAction>
+  </ItemEntry>
+</ArrayOfItemEntry>
