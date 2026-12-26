@@ -42,3 +42,7 @@ for a disposable single-player world. Do not replace files under the game's
 
 No runtime test has been performed. The expected timing is based on static
 inspection of the installed assembly and data and must be confirmed manually.
+
+The Steam preview is AI-generated illustrative artwork made with the
+image-generation tool available in Copilot. The tool did not expose the model
+name. It is not a gameplay screenshot.

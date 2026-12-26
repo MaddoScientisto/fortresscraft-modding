@@ -31,6 +31,10 @@ Built against the installed FortressCraft: Phoenix 1.03c managed assembly.
 This is a static/build-verified first version; the user must manually test it
 in a disposable world before runtime behavior can be confirmed.
 
+The Steam preview is AI-generated illustrative artwork made with the
+image-generation tool available in Copilot. The tool did not expose the model
+name. It is not a gameplay screenshot.
+
 ## Build
 
 From the workspace root, build

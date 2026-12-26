@@ -19,6 +19,13 @@ public sealed class ModIconSign : MachineEntity
         new Vector2(0f, 1f)
     };
 
+    private struct HopperRefreshData
+    {
+        public bool HasItem;
+        public string IconName;
+        public int ItemCount;
+    }
+
     private GameObject mIconFace;
     private Mesh mIconMesh;
     private MeshRenderer mIconRenderer;
@@ -40,10 +47,13 @@ public sealed class ModIconSign : MachineEntity
     private Quaternion mOriginalFaceRotationRelativeToModel = Quaternion.identity;
     private bool mHasOriginalFaceRotation;
     private bool mUprightMode;
-    private bool mHopperMode;
+    private volatile bool mHopperMode;
     private bool mNeedsInitialHopperRefresh;
     private bool mFaceNeedsRetry;
     private bool mSignFlagsNeedSave;
+    private readonly object mPendingHopperRefreshLock = new object();
+    private HopperRefreshData mPendingHopperRefresh;
+    private bool mHasPendingHopperRefresh;
 
     public ModIconSign(
         Segment segment,
@@ -218,7 +228,12 @@ public sealed class ModIconSign : MachineEntity
     public override void UnityUpdate()
     {
         base.UnityUpdate();
-        if (mNeedsInitialHopperRefresh)
+        if (TryTakePendingHopperRefresh(out HopperRefreshData refresh))
+        {
+            mNeedsInitialHopperRefresh = false;
+            ApplyHopperRefresh(refresh);
+        }
+        else if (mNeedsInitialHopperRefresh)
         {
             mNeedsInitialHopperRefresh = false;
             RefreshHopperIcon();
@@ -245,16 +260,12 @@ public sealed class ModIconSign : MachineEntity
 
         if (mHopperMode)
         {
-            RefreshHopperIcon();
-        }
-
-        if (mFaceNeedsRetry)
-        {
-            UpdateIconFace();
+            PublishPendingHopperRefresh(ReadHopperRefresh());
         }
 
         if (mHopperMode || mFaceNeedsRetry)
         {
+            mbNeedsUnityUpdate = true;
             QueueLowFrequencyUpdate();
         }
     }
@@ -423,10 +434,11 @@ public sealed class ModIconSign : MachineEntity
             }
 
             faceAnchor = textMesh.transform;
+            Vector3 faceNormal = -textMesh.transform.forward;
             if (!TryGetModelFrontmostOffset(
                     signObject,
                     textMesh.transform.position,
-                    textMesh.transform.forward,
+                    faceNormal,
                     out _,
                     out float frontmostOffset))
             {
@@ -436,9 +448,9 @@ public sealed class ModIconSign : MachineEntity
 
             float faceOffset = frontmostOffset + FaceOffset;
             Vector3 faceWorldPosition = textMesh.transform.position
-                + textMesh.transform.forward * faceOffset;
+                + faceNormal * faceOffset;
             mFaceLocalPosition = textMesh.transform.InverseTransformPoint(faceWorldPosition);
-            mFaceLocalRotation = Quaternion.identity;
+            mFaceLocalRotation = Quaternion.AngleAxis(180f, Vector3.up);
         }
         else
         {
@@ -624,6 +636,19 @@ public sealed class ModIconSign : MachineEntity
             return;
         }
 
+        string label = $"x{mHopperItemCount}";
+        if (!string.Equals(mAmountText.text, label, StringComparison.Ordinal))
+        {
+            DestroyAmountLabel();
+            EnsureAmountLabel();
+            if (mAmountLabelRoot == null
+                || mAmountText == null
+                || mAmountOutlineTexts == null)
+            {
+                return;
+            }
+        }
+
         bool showAmount = mHopperMode
             && mHopperItemCount > 0
             && mIconRenderer != null
@@ -637,15 +662,14 @@ public sealed class ModIconSign : MachineEntity
 
         Bounds bounds = mIconMesh.bounds;
         const float padding = 0.035f;
-        string label = $"x{mHopperItemCount}";
         Vector3 labelPosition = new Vector3(
-            bounds.max.x - padding,
+            bounds.min.x + padding,
             bounds.min.y + padding,
             0.015f);
         mAmountText.text = label;
         mAmountText.transform.localPosition = labelPosition + Vector3.forward * 0.002f;
         mAmountText.transform.localRotation = Quaternion.identity;
-        mAmountText.transform.localScale = new Vector3(-1f, 1f, 1f);
+        mAmountText.transform.localScale = Vector3.one;
         for (int i = 0; i < mAmountOutlineTexts.Length; i++)
         {
             TextMesh outlineText = mAmountOutlineTexts[i];
@@ -655,7 +679,7 @@ public sealed class ModIconSign : MachineEntity
                 AmountOutlineOffsets[i].y * AmountOutlineOffset,
                 0f);
             outlineText.transform.localRotation = Quaternion.identity;
-            outlineText.transform.localScale = new Vector3(-1f, 1f, 1f);
+            outlineText.transform.localScale = Vector3.one;
         }
     }
 
@@ -805,8 +829,14 @@ public sealed class ModIconSign : MachineEntity
 
     private void RefreshHopperIcon()
     {
+        ApplyHopperRefresh(ReadHopperRefresh());
+    }
+
+    private HopperRefreshData ReadHopperRefresh()
+    {
         string iconName = null;
         int itemCount = 0;
+        bool hasItem = false;
         if (mHopperMode
             && mSegment != null
             && HopperInventoryLookup.TryFindFirstAdjacentItem(
@@ -815,24 +845,68 @@ public sealed class ModIconSign : MachineEntity
                 mnZ,
                 out ItemBase item))
         {
+            hasItem = true;
             Util.GetIconAndCount(item, out iconName, out _, out _);
             itemCount = ItemManager.GetCurrentStackSize(item);
-            if (string.IsNullOrWhiteSpace(iconName))
-            {
-                ReportVisualError("The first item in the adjacent hopper has no icon key.");
-                iconName = null;
-            }
+        }
+
+        return new HopperRefreshData
+        {
+            HasItem = hasItem,
+            IconName = iconName,
+            ItemCount = itemCount
+        };
+    }
+
+    private void ApplyHopperRefresh(HopperRefreshData refresh)
+    {
+        if (!mHopperMode)
+        {
+            return;
+        }
+
+        string iconName = refresh.IconName;
+        if (refresh.HasItem && string.IsNullOrWhiteSpace(iconName))
+        {
+            ReportVisualError("The first item in the adjacent hopper has no icon key.");
+            iconName = null;
         }
 
         if (string.Equals(mHopperIcon, iconName, StringComparison.Ordinal)
-            && mHopperItemCount == itemCount)
+            && mHopperItemCount == refresh.ItemCount)
         {
             return;
         }
 
         mHopperIcon = iconName;
-        mHopperItemCount = itemCount;
-        UpdateIconFace();
+        mHopperItemCount = refresh.ItemCount;
+    }
+
+    private void PublishPendingHopperRefresh(HopperRefreshData refresh)
+    {
+        lock (mPendingHopperRefreshLock)
+        {
+            mPendingHopperRefresh = refresh;
+            mHasPendingHopperRefresh = true;
+        }
+
+        mbNeedsUnityUpdate = true;
+    }
+
+    private bool TryTakePendingHopperRefresh(out HopperRefreshData refresh)
+    {
+        lock (mPendingHopperRefreshLock)
+        {
+            if (!mHasPendingHopperRefresh)
+            {
+                refresh = default(HopperRefreshData);
+                return false;
+            }
+
+            refresh = mPendingHopperRefresh;
+            mHasPendingHopperRefresh = false;
+            return true;
+        }
     }
 
     private void QueueLowFrequencyUpdate()

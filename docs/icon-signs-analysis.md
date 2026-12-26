@@ -11,11 +11,13 @@ fetching an entity, and checks below the sign/projector first. Phoenix calls
 rotation, so the override now only updates flags and schedules a Unity update;
 it no longer calls Unity component APIs from that worker thread. The sign uses
 a horizontal UV correction and matching count-text correction after the user
-reported both remained mirrored. The projector billboard now faces the full
-player-camera direction while keeping world up, and its smaller outlined count
-is placed in the lower-right corner. The projector uses the `Transparent`
-terrain layer and low-alpha atlas tile 728 for its top. These visual changes
-still require the user's manual in-game test.
+reported both remained mirrored. The projector now also flips its atlas UVs
+horizontally and recreates the count TextMeshes when the displayed amount
+changes. The projector
+billboard faces the full player-camera direction while keeping world up, and
+its smaller outlined count is placed in the lower-right corner. The projector
+uses the `Transparent` terrain layer and low-alpha atlas tile 728 for its top.
+These visual changes still require the user's manual in-game test.
 
 **Conclusion:** Feasible as a native Phoenix mod, but not as XML alone. XML can
 define a craftable sign block and recipe; plugin code is needed to bind that
@@ -144,8 +146,10 @@ the object, the first non-empty hopper in that order supplies the item. The
 projector display is
 initially refreshed from `UnityUpdate`; later low-frequency updates read the
 hopper's first item and count into a synchronized pending snapshot, which
-`UnityUpdate` applies to the Unity visuals. The display is not stored
-separately from the hopper's contents.
+`UnityUpdate` applies to the Unity visuals. The amount-label root stays active
+while its TextMesh strings are updated, and its count TextMeshes are recreated
+when the amount changes. The display is not stored separately from the hopper's
+contents.
 Saved sign hopper mode clears its runtime item cache and now triggers a
 one-shot inventory refresh from `UnityUpdate` after its data and model are
 available, with low-frequency updates continuing to track later inventory
@@ -282,14 +286,21 @@ UVs. A later render used a cloned atlas copy to attempt smoother sampling, but
 Unity reported that the atlas texture was not CPU-readable and rendered a
 black square. That clone has been removed; the material now uses the original
 atlas texture directly. The latest log showed a 64 x 64 pixel source cell, so
-the atlas resolution itself limits detail when enlarged.
+the atlas resolution itself limits detail when enlarged. The user later
+reported that the icon still appeared on the back; the current implementation
+positions it opposite the TextMesh forward direction and rotates the quad to
+face outward from that side. This correction still needs manual verification.
 
 The latest upright-mode implementation uses the built-in sign TextMesh's
 face-relative rotation to align the sign face with world up while preserving
 its horizontal heading; the previous root-forward-only approach did not
 produce the user's expected visible result. In hopper mode, a separate
 world-space TextMesh overlays the current stack size at the icon's lower-right
-corner. Both changes still need the user's manual confirmation.
+corner. Low-frequency hopper reads now publish a synchronized snapshot for
+`UnityUpdate` to apply, rather than modifying Unity visuals from the callback.
+The label TextMeshes are recreated when the stack amount changes because
+in-place text changes did not refresh reliably. These changes still need the
+user's manual confirmation.
 
 The selected key was already encoded in `Write`/`Read`, but Phoenix's
 `SegmentEntity.ShouldSave()` returns false by default. The shipped `Sign`
@@ -344,9 +355,9 @@ items from the hopper.
 - Does the Toolkit overlay handle scrolling, search, and selection correctly
   throughout world/UI lifecycle changes?
 - Does the quad render on the intended sign face, upright, not horizontally
-  mirrored, and with acceptable quality? It follows the built-in TextMesh's
-  front-facing plane and applies a horizontal UV correction; it has not yet
-  been tested in-game.
+  mirrored, and with acceptable quality? It offsets opposite the built-in
+  TextMesh's forward direction, rotates the quad outward, and applies a
+  horizontal UV correction; it has not yet been tested in-game.
 - Does upright mode keep the actual sign face vertical while preserving its
   horizontal heading after using Phoenix's rotation button, and can hopper
   mode be enabled only when the sign touches a hopper?
@@ -382,10 +393,10 @@ The user confirmed the icon had been visible but extremely small, then reported
 that it disappeared after the sizing change. The first log showed a zero-size
 quad, traced to cleanup resetting the measured dimensions before mesh
 creation. A later log showed a nonzero face while the user still saw no icon.
-The latest build places the quad just beyond the front-facing TextMesh plane,
-uses Phoenix's current rotation flags for upright heading, and applies a
-horizontal UV correction. The orientation and placement changes need manual
-retesting with the picker.
+The user then reported that the icon was on the sign's back. The latest build
+places the quad opposite the TextMesh forward direction, uses Phoenix's current
+rotation flags for upright heading, and applies a horizontal UV correction.
+The orientation and placement changes need manual retesting with the picker.
 
 - Craft the sign through the selected recipe set and place it in a disposable
   single-player world.
@@ -411,8 +422,9 @@ retesting with the picker.
 - Craft the Hopper Holographic Projector, place it face-adjacent to a hopper,
   and verify there is no sign model, the blue beam's top aligns with the
   block's bottom and it is one-quarter block tall, and the first occupied
-  item's icon and amount appear above it. Change the stack size and verify the
-  smaller count updates in the lower-right corner. Check the projector from
+  item's icon and amount appear above it, and confirm the icon is not mirrored
+  horizontally. Change the stack size more than once and verify the smaller
+  count updates in the lower-right corner each time. Check the projector from
   above for an unexpected top-face texture.
   Move around it and confirm the projection stays upright and turns toward
   the player. Change the hopper's first occupied slot and then empty the

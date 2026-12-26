@@ -221,7 +221,7 @@ public sealed class ModHopperProjector : MachineEntity
 
         if (!string.Equals(mRenderedIcon, iconName, StringComparison.Ordinal))
         {
-            IconAtlasVisual.SetQuadUV(mProjectionMesh, uv, texture, 1f, false, false);
+            IconAtlasVisual.SetQuadUV(mProjectionMesh, uv, texture, 1f, true, false);
             mRenderedIcon = iconName;
             Debug.Log(
                 $"[Icon Signs] Hopper projector at ({mnX}, {mnY}, {mnZ}) is displaying '{iconName}'.");
@@ -508,6 +508,12 @@ public sealed class ModHopperProjector : MachineEntity
 
     private void UpdateAmountLabel(int itemCount)
     {
+        bool amountChanged = mRenderedAmountCount != itemCount;
+        if (amountChanged)
+        {
+            DestroyAmountLabel();
+        }
+
         EnsureAmountLabel();
         if (mAmountLabelRoot == null
             || mAmountText == null
@@ -526,7 +532,7 @@ public sealed class ModHopperProjector : MachineEntity
             return;
         }
 
-        mAmountLabelRoot.SetActive(false);
+        mAmountLabelRoot.SetActive(true);
         Bounds bounds = mProjectionMesh.bounds;
         const float padding = 0.02f;
         string label = $"x{itemCount}";
@@ -550,7 +556,6 @@ public sealed class ModHopperProjector : MachineEntity
             outlineText.transform.localScale = new Vector3(-1f, 1f, 1f);
         }
 
-        mAmountLabelRoot.SetActive(true);
         if (mRenderedAmountCount != itemCount)
         {
             mRenderedAmountCount = itemCount;

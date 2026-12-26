@@ -9,9 +9,19 @@ Phoenix.
 
 - Craft **Wooden Storage Crate** from five Wooden Planks in the
   Manufacturer / Manufacturing Plant after **Base Building** is available.
+  The recipe takes about one second in the Company Manufacturing Plant; the
+  same shared recipe is about 0.1 seconds in standard/Basic plants before speed
+  multipliers.
 - Place crates next to one another to connect them into a shared inventory.
   Each crate adds storage, up to the maximum connected-group size supported by
   Phoenix; the practical maximum has not been verified.
+- The block uses Phoenix's built-in wooden-crate graphic and is configured to
+  be paintable.
+- Quick transfers work in both directions: Ctrl-click transfers a full stack,
+  Shift-click transfers up to 10 items, and Ctrl+Shift-click transfers one.
+  Capacity limits leave any unaccepted remainder at the source. Compatible
+  deposits merge before using empty group slots; normal click-and-drag remains
+  available.
 - Sorting is not implemented. The mod does not add automation support.
 
 ## Requirements and compatibility
@@ -23,9 +33,11 @@ Phoenix.
 
 ## Install
 
-Subscribe to this Workshop item, restart Phoenix if needed, and enable
-**Storage Crates** for the world. If Phoenix displays a plugin security
-confirmation, review the plugin before approving it.
+Subscribe to the [Storage Crates Workshop item
+(#3861198883)](https://steamcommunity.com/sharedfiles/filedetails/?id=3861198883),
+restart Phoenix if needed, and enable **Storage Crates** for the world. If
+Phoenix displays a plugin security confirmation, review the plugin before
+approving it.
 
 ## Limitations and testing
 
@@ -34,8 +46,8 @@ user-reported test confirmed that the crate panel opens and adjacent crates
 share an inventory.
 
 - The practical maximum connected-group size has not been verified.
-- Manual item transfers, automation behavior, and save/reload have not been
-  independently verified.
+- Quick-transfer behavior, painting, automation isolation, and save/reload
+  have not been independently verified in the latest build.
 - Multiplayer has not been tested. Compatibility with other Phoenix builds is
   also unverified.
 - Removing or disabling the mod from a world containing crates has not been
@@ -71,7 +83,9 @@ and relevant `Player.log` details:
 
 ## Changelog
 
-- **2** — Work around the Phoenix holographic-map face-rotation exception for
-  affected crates without changing their saved orientation or inventory.
+- **2** — Add hopper-style quick transfers, use Phoenix's wooden-crate graphic,
+  enable paintability, shorten the Company plant craft time, and work around
+  the holographic-map face-rotation exception without changing saved
+  orientation or inventory.
 - **1** — Initial Workshop release candidate with craftable wooden crates and
   adjacent shared storage.

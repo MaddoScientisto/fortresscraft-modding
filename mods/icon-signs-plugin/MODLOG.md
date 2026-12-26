@@ -1,5 +1,32 @@
 # Icon Signs Mod Log
 
+## 2026-12-24 - Fix stale count meshes and sign back-face placement
+
+- The user confirmed that the projector label still appeared stale and the
+  sign icon was on its back. The current log shows changing hopper counts
+  reaching the projector apply path, so the stack read itself was updating.
+- Recreate the projector and sign count-label TextMeshes when their displayed
+  count changes. Route the sign's recurring low-frequency hopper read through
+  a synchronized snapshot for `UnityUpdate` to apply instead of touching its
+  Unity visuals in the low-frequency callback.
+- Place the sign overlay opposite its built-in TextMesh forward direction and
+  rotate the quad outward. Manual in-game verification is pending.
+
+## 2026-12-24 - Correct projector icon orientation and count refresh
+
+- The user reported that the projector sprite was mirrored and its visible
+  amount stayed stale when the hopper stack changed.
+- The projector now requests the same horizontal atlas-UV correction as the
+  icon sign. The latest local log records successive `x9`, `x8`, and `x7`
+  counts for a projector, showing that changing stack data reaches
+  `UpdateAmountLabel`; this does not prove the rendered text changed. Keep the
+  amount-label root active while rewriting its TextMesh strings so the text is
+  updated on enabled renderers.
+- Validation: the plugin builds against the installed Phoenix assemblies with
+  zero warnings and errors.
+- Manual in-game verification is still required for both the icon orientation
+  and visible count refresh.
+
 ## 2026-12-23 - Force and trace projector counter refreshes
 
 - The user reported that the old amount remained visible after emptying a

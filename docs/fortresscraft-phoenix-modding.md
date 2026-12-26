@@ -1,24 +1,30 @@
-# FortressCraft: Phoenix Modding
+# FortressCraft: Phoenix modding
+
+## Start here
+
+First check the installed Phoenix version and its managed assemblies. Use the
+XML sections for items, terrain, and recipes. Use a plugin only when the
+native data formats cannot provide the behavior you need. Before sharing a
+mod, follow the package and verification guidance below.
 
 ## Scope and compatibility
 
-FortressCraft: Phoenix is Steam AppID `1038080`, built on Unity Mono. The
-installed `PhoenixGameVersion.txt` reports `1.03c - Scrumping for cars`. The
-latest available `Player.log` records an older session at
-`1.02b - The morning after` on Unity `6000.2.7f2`; it is not runtime
-confirmation of the installed `1.03c` build. The currently installed managed
-game assembly is at
-`SteamLibrary\steamapps\common\FortressCraft  Phoenix\FortressCraftPhoenix_Data\Managed\Assembly-CSharp.dll`
-(SHA-256 `b3eff0cff3e6132d3af68f25abab2636daea265e7150fc1db5bf1a2f49f04463`,
-MVID `1f50d8de-a9f8-43bd-a3ff-2644082f0576`; REA Evidence
-`ev_59cc0d41a2f3b2fe0422c12b9c60c6012c013ceafce870d143a3dfd103a9f850`).
+FortressCraft: Phoenix is Steam AppID `1038080` and runs on Unity Mono. The
+installed `PhoenixGameVersion.txt` reports `1.03c - Scrumping for cars`.
+The newest available `Player.log` is from an older `1.02b` session on Unity
+`6000.2.7f2`. It does not confirm runtime behavior on `1.03c`.
 
-The supplied `SteamLibrary\steamapps\common\FortressCraft` installation is
-FortressCraft Evolved (AppID `254200`), not FortressCraft Classic. Evolved and
-Phoenix are separate games with separate assemblies and content data. Phoenix
-contains an Evolved Patch 23 modding API PDF, but it is historical guidance,
-not a Phoenix API contract. Do not copy Evolved numeric IDs, assets, framework
-targets, or unverified XML assumptions into Phoenix.
+The installed managed assembly is
+`SteamLibrary\steamapps\common\FortressCraft  Phoenix\FortressCraftPhoenix_Data\Managed\Assembly-CSharp.dll`.
+Its SHA-256 is
+`b3eff0cff3e6132d3af68f25abab2636daea265e7150fc1db5bf1a2f49f04463`, and its
+MVID is `1f50d8de-a9f8-43bd-a3ff-2644082f0576`. REA recorded it as evidence
+`ev_59cc0d41a2f3b2fe0422c12b9c60c6012c013ceafce870d143a3dfd103a9f850`.
+
+FortressCraft Evolved is a different game. Its Steam AppID is `254200`.
+Phoenix includes an Evolved Patch 23 modding API PDF, but that document is
+historical context, not a Phoenix API contract. Do not copy Evolved IDs,
+assets, framework targets, or XML assumptions into Phoenix.
 
 ## Locations
 
@@ -38,18 +44,17 @@ outputs in the workspace.
 
 ### Local workspace deployment
 
-For a local workspace mod, expose the package root through a directory
-symbolic link in the native Mods root. Name the link exactly as the `Id` in
-`mod.config`; target the outer package directory containing its version
-directory, not the version directory or plugin source project. This keeps
-source and build output in the workspace and avoids copying files into the
-game installation.
+To install a workspace mod locally, create a directory symbolic link in the
+native Mods root. Name it exactly as the `Id` in `mod.config`. Point it to the
+outer package directory, which contains the version directory. Do not point it
+at the version directory or the plugin source project. This keeps source and
+build output in the workspace.
 
-Check `<ModsRoot>\<ModId>` first. If it is already a directory symbolic link
-resolving to the intended workspace package, verify its version files and make
-no change. If any different entry exists at that name, stop and ask; do not
-overwrite, remove, or repoint it. Create a link only when the entry is absent
-and the user explicitly requests deployment:
+Check `<ModsRoot>\<ModId>` before creating a link. If it already points to the
+intended workspace package, verify its version files and leave it unchanged.
+If another file, directory, or link exists there, stop. Do not overwrite,
+remove, or repoint it. Create a link only when the path is absent and local
+deployment was requested:
 
 ```powershell
 $modsRoot = Join-Path $env:LOCALAPPDATA 'ProjectorGames\FortressCraftPhoenix\Mods'
@@ -59,90 +64,93 @@ $linkPath = Join-Path $modsRoot $modId
 New-Item -ItemType SymbolicLink -Path $linkPath -Target $packageRoot
 ```
 
-Verify the resulting `LinkType` and `Target`, then confirm the version's
-`mod.config` and any required `plugin_*.dll` resolve through the link. Workshop
-mods use a separate path. Restart Phoenix and have the user enable and test
-local mods manually; do not launch the game as part of deployment.
+Verify the resulting `LinkType` and `Target`. Check that the version's
+`mod.config` and any required `plugin_*.dll` resolve through the link.
+Workshop content uses a separate path. Restart Phoenix and test local mods
+manually. Do not launch the game as part of deployment.
 
-The Evolved guide documents a local package layout of
-`<ModsRoot>\<ModId>\<Version>\mod.config` with XML under `Xml\` and an optional
-plugin DLL beside the manifest. Phoenix has a native local Mods root and XML
-loaders. A local version-folder package has loaded successfully in the current
-installation, confirming that layout for this tested setup but not every
-discovery or override rule. Workshop content is installed separately. One
-inspected Phoenix Workshop item has `mod.config` directly at the item root;
-this is an observed Workshop layout, not a reason to flatten local packages.
+An Evolved guide describes packages with `mod.config` at
+`<ModsRoot>\<ModId>\<Version>\`, XML under `Xml\`, and an optional plugin DLL
+beside the manifest. Phoenix has a native Mods root and XML loaders. A local
+version-folder package loaded successfully in the inspected installation.
+That confirms the layout for this setup, not every discovery or override
+rule. Workshop content uses a separate location. One inspected Workshop item
+had `mod.config` at its root. Treat that as an observed Workshop layout, not a
+reason to flatten local packages.
 
 ## Native mod API
 
-Phoenix's managed assembly contains `ModManager`, `ModConfiguration`,
+Phoenix's managed assembly defines `ModManager`, `ModConfiguration`,
 `ModConfigurations`, `ModMappings`, `FortressCraftMod`, `ServerMod`, and
-`ModRegistrationData`. `ModManager` includes configuration loading, client-mod
-loading, handler registration, plugin loading, and Workshop operations.
-`mod.config` is deserialized as a `ModConfiguration`; observed configuration
-fields include mod ID, name, version, local/server-only flags, and Workshop
-metadata.
+`ModRegistrationData`. `ModManager` loads configuration and client mods,
+registers handlers and plugins, and manages Workshop operations. The game
+reads `mod.config` as a `ModConfiguration`. Observed fields include the mod
+ID, name, version, local and server-only flags, and Workshop metadata.
 
-For code extensions, `LoadPlugins` searches for `plugin_*.dll`, applies the
-game's plugin security confirmation, loads plugin assemblies, and attaches
-classes derived from `FortressCraftMod` to a game object. `FortressCraftMod`
-and `ModRegistrationData` expose entity-handler and entity-UI registration
-surfaces. Prefer native XML data when it can use existing game behavior; use a
-plugin only when the required behavior needs code.
+For code extensions, `LoadPlugins` searches for `plugin_*.dll`. Phoenix shows
+its plugin security confirmation, loads the assemblies, and attaches classes
+derived from `FortressCraftMod` to a game object. `FortressCraftMod` and
+`ModRegistrationData` register entity handlers and entity UIs. Prefer XML
+when it can use existing game behavior. Add a plugin only when the mod needs
+code.
 
-The game's officially supported .NET target is undocumented. A plugin project
-in this workspace targets .NET Standard 2.1, builds against the current
-Phoenix managed assemblies, and has loaded in the user's test; treat that as a
-working combination for this build, not a universal compatibility guarantee.
-No BepInEx or MelonLoader installation was found in the inspected game folder;
-an external loader is not required by the native mechanism described above.
+Phoenix does not document its officially supported .NET target. A plugin in
+this workspace targets .NET Standard 2.1 and builds against the installed
+managed assemblies. It also loaded in a user test. That makes it a tested
+combination for this build, not a guarantee for every Phoenix version. The
+inspected game folder had no BepInEx or MelonLoader installation. Phoenix's
+native plugin mechanism does not require either loader.
 
 ### Supporting multiple game versions in code plugins
 
-For future mods that need to patch internal game methods across Phoenix
-releases, one possible approach is to keep a local, version-labeled copy of each
-supported build's `FortressCraftPhoenix_Data\Managed` folder. Use these
-snapshots as read-only references outside the deployed mod package. When the
-game updates, compare the old and new `Assembly-CSharp.dll`, focusing on the
-signatures and behavior of methods the mod actually patches.
+If a plugin must patch internal game methods across Phoenix releases, keep a
+read-only, version-labeled copy of each supported build's
+`FortressCraftPhoenix_Data\Managed` folder outside the deployed package. When
+the game updates, compare the old and new `Assembly-CSharp.dll`. Focus on the
+signatures and behavior of methods the plugin patches.
 
-At runtime, reflection can identify which target method signature is present
-and select the corresponding version-specific patch implementation. A single
-mod DLL can therefore support multiple method shapes without assuming that
-every build exposes the same API. For Harmony transpilers, match meaningful
-instruction patterns rather than fixed IL instruction positions, and report
-clearly when the expected pattern is absent or ambiguous.
+At runtime, reflection can identify the available method signature and select
+the matching patch. One DLL can support multiple method shapes without
+assuming every build has the same API. For Harmony transpilers, match
+meaningful instruction patterns instead of fixed IL positions. Report when a
+pattern is missing or ambiguous.
 
-Compile against the oldest supported assembly set first to avoid accidental
-dependencies on newer-only APIs, then compile against each newer set to check
-for API drift. Compilation and assembly comparison are static checks, not proof
-that a patch works at runtime; manually validate each supported game version.
-This is a compatibility strategy, not a Phoenix-supported patching contract:
-verify that Harmony itself can be resolved and used with the native plugin
-loader for every target build. See the [Harmony project](https://github.com/pardeike/Harmony).
+Compile against the oldest supported assembly set first. Then compile against
+each newer set to check for API changes. Compilation and assembly comparison
+are static checks. They do not prove a patch works in-game, so test every
+supported version manually. This strategy is not a Phoenix-supported patching
+contract. Confirm that each target build's native plugin loader can resolve
+and use Harmony. See the [Harmony project](https://github.com/pardeike/Harmony).
 
 ### Steam Workshop submission
 
-The currently inspected Phoenix assembly contains a native Workshop
-submit/update flow in `ModManager` (`ShowWorkshopSubmitDialog`,
-`BeginSubmission`, and `UploadMod`). Static inspection found Steam UGC calls to
-create an item or update one, set its title, description, visibility, tags and
-content directory, and submit the update. The upload code looks for a preview
-named `SteamPreview.png`; the assembly also contains author-ID validation and
-code-of-conduct acceptance paths. This establishes that a native publisher is
-implemented in this build, not that a submission has succeeded.
+The inspected Phoenix assembly contains native Workshop submission and update
+methods in `ModManager`: `ShowWorkshopSubmitDialog`, `BeginSubmission`, and
+`UploadMod`. Static inspection found Steam UGC calls that create or update an
+item, set its title, description, visibility, tags, and content folder, then
+submit the change. The uploader looks for `SteamPreview.png`. The assembly
+also checks author IDs and code-of-conduct acceptance. This confirms that the
+publisher exists in this build. No successful submission was tested.
 
-The Workshop loader reports a missing `mod.config` when it is absent from the
-Workshop item's root. The inspected Workshop example is flat at that root, while
-local mods use a version subfolder. When submitting a local versioned mod,
-ensure the uploader sends the version folder's contents so the item root has
-`mod.config`, `Xml\`, `README.md`, and any `plugin_*.dll` directly inside it;
-verify the resulting Workshop item before making it public.
+Static inspection of the installed assembly found `SteamUGC.CreateItem` in
+`ModManager.BeginSubmission` and `SteamUGC.StartItemUpdate` in
+`ModManager.UploadMod`. If an existing item is meant to be updated but Phoenix
+reports that it could not create an item with
+`k_EResultLimitExceeded`, first confirm that the loaded `mod.config` contains
+the existing `WorkshopModId` and that the update path is being used. Steam's
+result does not identify the specific limit, and this static evidence does not
+prove that a particular Phoenix upload succeeds. See Steam's
+[EResult reference](https://partner.steamgames.com/doc/api/steam_api#EResult).
 
-`SteamPreview.png` is selected separately as the Workshop preview, not from
-the version content folder. Static inspection of `ModManager.UploadMod` shows
-the game looks for this exact PNG filename in the mod root, beside the version
-folder and outside it. For a versioned local mod the layout is:
+The Workshop loader reports an error if the item root has no `mod.config`.
+The inspected Workshop example is flat at that root, while local mods use a
+version subfolder. For a versioned local mod, submit the version folder's
+contents so the Workshop item root contains `mod.config`, `Xml\`, `README.md`,
+and any `plugin_*.dll`. Check the resulting item before making it public.
+
+Phoenix uploads the Steam preview separately from the version content.
+`ModManager.UploadMod` looks for a file named `SteamPreview.png` in the mod
+root, beside the version folder. For a versioned local mod, use this layout:
 
 ```text
 Mods\<ModId>\
@@ -153,142 +161,125 @@ Mods\<ModId>\
     plugin_<ModId>.dll
 ```
 
-In this workspace, that means `mods\pinned-recipes\SteamPreview.png`, not
-`mods\pinned-recipes\1\SteamPreview.png` beside `mod.config`. The Steamworks
-primary-preview call supports PNG; no fixed pixel dimensions are specified in
-the inspected API documentation. Use Phoenix's native uploader, retain the
-Workshop ID it creates for future updates, and confirm the final item
-visibility on Steam. Exact menu labels and a successful end-to-end upload have
-not been manually verified.
+The Steamworks primary-preview call accepts PNG. The inspected API
+documentation does not specify fixed dimensions. Use Phoenix's native
+uploader, keep the Workshop ID for future updates, and confirm the item's
+visibility on Steam. The exact menu labels and a successful end-to-end upload
+have not been verified.
 
-The localized `Workshop_Not_A_Workshop_Mod` message says submission must be
-started from the world-select screen. The separate
-`Workshop_Author_Instructions` message is the author-allowlist gate:
-`ModManager.PerformDefaultWorkshopAction` derives the author prefix from the
-mod ID (the portion before the first `.`), reads lines from
-`MyAuthorIds.txt` under `ModManager.GetModPath()` (the local Mods root), and
-checks for that prefix. This is a local allowlist, not the numeric Steam ID
-and not part of the Workshop payload. For example, an ID like
-`AuthorName.ModName` requires `AuthorName` as a line in that file. These
-conditions are established by static inspection; an end-to-end upload has not
-been manually tested.
+The localized `Workshop_Not_A_Workshop_Mod` message says to start submission
+from the world-select screen. The `Workshop_Author_Instructions` message
+comes from a local author allowlist. `ModManager.PerformDefaultWorkshopAction`
+takes the part of the mod ID before the first period, reads
+`MyAuthorIds.txt` under the local Mods root, and checks for that prefix. This
+is not the numeric Steam ID and is not part of the Workshop upload. For
+example, `AuthorName.ModName` requires `AuthorName` in that file. Static
+inspection confirms these checks, but no end-to-end upload was tested.
 
 ## Unity AssetBundles and rendering
 
-The native plugin loader loads `plugin_*.dll`; this does not imply that Phoenix
-automatically loads arbitrary AssetBundles found in a mod package. In a
-plugin-based asset mod, keep the bundle in the versioned package and have the
-plugin resolve its path relative to its own assembly location, then call
-`AssetBundle.LoadFromFile` and `LoadAsset<T>`. Check both results and report
-failures explicitly. Treat the bundle subfolder and asset names as the
-plugin's own package contract, not Phoenix loader conventions.
+Phoenix's native loader finds `plugin_*.dll`, but it does not automatically
+load arbitrary AssetBundles in a mod package. For a plugin that uses a bundle,
+keep it in the versioned package. Have the plugin locate it relative to its
+own assembly, then call `AssetBundle.LoadFromFile` and `LoadAsset<T>`. Check
+both results and report failures. Bundle folders and asset names belong to
+the plugin's package contract, not Phoenix's loader rules.
 
-Build the bundle for the target platform and use the Unity Editor version
-reported by the game. Match the game's active render pipeline as well as its
-package: having HDRP installed in the build project is not enough if no
-`HDRenderPipelineAsset` is active in `GraphicsSettings`. A bundle built with
-HDRP materials while the build project has no active HDRP pipeline may load
-its meshes but render the materials magenta. For HDRP/Lit materials, assign
-their color textures to the expected property (for example, `_BaseColorMap`)
-and validate the shader and texture references in the built prefab.
+Build the bundle for the target platform with the Unity Editor version used
+by the game. Match the game's active render pipeline. Installing HDRP in the
+build project is not enough; `GraphicsSettings` must also select an
+`HDRenderPipelineAsset`. Otherwise, HDRP materials may load as magenta even
+when their meshes load. For HDRP/Lit materials, assign color textures to the
+expected property, such as `_BaseColorMap`, and check the prefab's shader and
+texture references.
 
-Use the game's runtime log to identify the active graphics API instead of
-assuming the Windows default. Phoenix was observed forcing Vulkan, so its
-Windows bundle build had to include Vulkan in `PlayerSettings` graphics APIs.
-For compiler-platform errors, resolve the reported number against the matching
-Unity Editor enum; in the tested Unity version, platform `18` is Vulkan. Restore
-the project's previous automatic/explicit API selection after bundle
-generation.
+Use the runtime log to identify the active graphics API. Do not assume the
+Windows default. Phoenix was observed forcing Vulkan, so the tested Windows
+bundle build included Vulkan in `PlayerSettings`. If the compiler reports a
+platform number, check it against the Unity Editor enum for that version. In
+the tested version, platform `18` means Vulkan. Restore the project's previous
+graphics API setting after building the bundle.
 
-A `-nographics` AssetBundle build can check serialization and asset references,
-but cannot prove that a shader renders in Phoenix. A visible mesh with a
-magenta surface is not successful material validation. Restart the game to
-load the rebuilt bundle, inspect the fresh `Player.log` for shader diagnostics,
-and verify the appearance in-game. The [asset-mod README](../mods/madoka-player-model/README.md)
-and [MODLOG](../mods/madoka-player-model/MODLOG.md) record the concrete test
-and its limits; do not treat its package paths or shader choices as universal
-loader contracts.
+A `-nographics` AssetBundle build checks serialization and asset references.
+It cannot prove that a shader renders in Phoenix. A visible mesh with a
+magenta surface has not passed material validation. Restart the game to load
+the bundle, check the new `Player.log` for shader errors, and inspect the
+result in-game. The [asset-mod README](../mods/madoka-player-model/README.md)
+and [MODLOG](../mods/madoka-player-model/MODLOG.md) document one test. Its
+package paths and shader settings are not universal loader rules.
 
 ## Machine windows and the modern Toolkit UI
 
-The current build has both the legacy NGUI machine-window system and a modern
-Unity UI Toolkit overlay called the **Machine Toolkit**. The Toolkit is not
-simply a scaled version of an NGUI panel: `MachineToolkitSurface` creates a
-`UIDocument` from the game's `MachineRuntime` visual tree, `ResearchIconAtlas`,
-and `MainMenuInformationTheme`. Its panel settings are cloned from
-`InventoryPanelSettings` and use `ScaleWithScreenSize` with a 1920x1080
+The current build has two machine-window systems: the older NGUI system and a
+Unity UI Toolkit overlay called the Machine Toolkit.
+`MachineToolkitSurface` creates a `UIDocument` from the game's
+`MachineRuntime` visual tree, `ResearchIconAtlas`, and
+`MainMenuInformationTheme`. Its panel settings copy
+`InventoryPanelSettings` and use `ScaleWithScreenSize` with a 1920 by 1080
 reference resolution. When the Toolkit is active, `GenericMachinePanelScript`
-hides the legacy NGUI panel. The blue-background appearance is user-observed;
-the theme assets were not extracted.
+hides the NGUI panel. The blue background is user-observed; the theme assets
+were not extracted.
 
-Toolkit eligibility is decided by `MachineReadoutSource.Supports`, which
-compares the window's exact runtime type against a built-in allowlist. The
-current list includes `StorageHopperWindowNew` and `StorageCrateWindow`, but
-not arbitrary mod-defined windows or subclasses. Recheck the allowlist against
-the installed assembly when supporting another game build; inheritance from
-an allowed class is not sufficient in this version.
+`MachineReadoutSource.Supports` checks the window's exact runtime type against
+a built-in allowlist. The current list includes `StorageHopperWindowNew` and
+`StorageCrateWindow`, but not arbitrary mod windows or subclasses. Check the
+allowlist in the installed assembly when supporting another game version.
+In this build, inheriting from an allowed class is not enough.
 
-`MachineReadoutSource` builds its controls from existing
-`GenericMachineManager.mWindowContents` entries. `MachineToolkitView` presents
-those controls and dispatches button IDs back to the bound `BaseMachineWindow`
-callbacks. The native `RegisterEntityUI(string, BaseMachineWindow)` API
-registers a window instance; it does not register custom Toolkit elements or
-actions. `GenericMachineManager.AddButton` can create a legacy control, but it
-does not supply a new action handler: the Toolkit still dispatches to the
-window's button callback. Thus, a window being eligible for the modern
-presentation does not imply that a plugin can extend its Toolkit controls
-through a supported API. A custom control or callback would require a
-plugin-side UI injection or runtime patch, which is version-sensitive and not
-covered by the native registration contract.
+`MachineReadoutSource` builds controls from
+`GenericMachineManager.mWindowContents`. `MachineToolkitView` displays them
+and sends button IDs to the bound `BaseMachineWindow` callbacks. The native
+`RegisterEntityUI(string, BaseMachineWindow)` method registers a window
+instance. It does not register custom Toolkit controls or actions.
+`GenericMachineManager.AddButton` can add a legacy control, but it does not
+provide a new action handler. The Toolkit still calls the window's button
+callback.
 
-For a mod that can reuse an eligible built-in window, registering that exact
-window type preserves the built-in Toolkit path. Use this only when its entity
-and data behavior are compatible; otherwise, document the UI extension as an
-unsupported workaround and manually verify it. For a current-build example and
-evidence, see [Storage Crates analysis](./storage_crates.md).
+The native registration API therefore does not provide a supported way to add
+custom Toolkit controls. A plugin would need to inject UI or patch the runtime.
+Both approaches depend on Phoenix internals and need manual testing.
+
+If a mod can reuse an eligible built-in window, registering that exact type
+keeps the built-in Toolkit path. Do so only when its entity and data behavior
+fit the mod. Otherwise, treat custom UI injection as an unsupported workaround
+and test it manually. See [Storage Crates analysis](./storage_crates.md) for
+one current-build example.
 
 ## Entity handlers and update scheduling
 
 For code-backed entities, `hasEntity` and `ObjectName` in terrain XML do not
-bind a mod key to a game entity class. `ModManager.AddNewCubeType` records a
-mod cube key and its entity flag; `ModManager.HandleEntityRegistrations`
-applies plugin handler registrations to runtime-only terrain/value fields.
-`ModManager.CreateSegmentEntity` then calls the registered
-`FortressCraftMod.CreateSegmentEntity` callback. Phoenix assigns mod terrain
-the generic `Mod` entity type and allocates its numeric IDs dynamically.
-Inspect built-in entity code before reusing it: hard-coded standard entity
-types or numeric cube IDs may not recognize mod-assigned IDs.
+bind a mod key to a game entity class. `ModManager.AddNewCubeType` records
+the mod cube key and its entity flag.
+`ModManager.HandleEntityRegistrations` applies plugin handlers to runtime
+terrain and value fields. `ModManager.CreateSegmentEntity` then calls the
+registered `FortressCraftMod.CreateSegmentEntity` callback. Phoenix assigns
+mod terrain the generic `Mod` entity type and allocates numeric IDs at
+runtime. Check built-in entity code before reusing it. Hard-coded entity types
+or cube IDs may not recognize mod-assigned IDs.
 
-The current build also gates `Segment.UnityUpdate` on the entity's
-`mbNeedsUnityUpdate` flag. `mbNeedsLowFrequencyUpdate` is a separate scheduling
-flag and does not request `UnityUpdate` dispatch. A plugin that relies on
-`UnityUpdate` must request that dispatch while work is pending and clear the
-flag when it has completed; retry unresolved world/entity lookups rather than
-marking an incomplete operation complete. This behavior is static evidence
-from the current assembly (REA `ev_4e5856899cb77ba1b1a0cf43b23a62f3ac5cd606f1feb6b2162136f392d38d8c`),
-not proof of a particular mod's runtime result.
+The current build calls `Segment.UnityUpdate` only when the entity's
+`mbNeedsUnityUpdate` flag is set. `mbNeedsLowFrequencyUpdate` schedules
+different work and does not request `UnityUpdate`. Set the first flag while
+main-thread work is pending, then clear it after that work completes. Retry
+unresolved world or entity lookups instead of marking incomplete work as done.
+REA confirmed this behavior in the current assembly:
+`ev_4e5856899cb77ba1b1a0cf43b23a62f3ac5cd606f1feb6b2162136f392d38d8c`.
+Static evidence does not prove a particular mod works at runtime.
 
-`CubeHelper.IsCubeSelectable` accepts object-backed terrain (`hasObject`) even
-when it is non-solid, and `PlayerBlockPicker.PickBlock` resolves the entity at
-the selected voxel. This allows selectable, passable objects without setting
-`isSolid=true`. However, `SegmentMeshRenderer.RenderSegment` can request an
-entity's `SpawnGameObject` through `SegmentEntity.RequestGameObject` on its
-render worker. Custom overrides must defer Unity object creation to the
-main-thread `UnityUpdate` path rather than calling Unity APIs directly.
+`CubeHelper.IsCubeSelectable` accepts object-backed terrain with `hasObject`
+even when it is non-solid. `PlayerBlockPicker.PickBlock` then resolves the
+entity at the selected voxel. This allows an object to be selectable and
+passable without setting `isSolid=true`. However,
+`SegmentMeshRenderer.RenderSegment` can request `SpawnGameObject` through
+`SegmentEntity.RequestGameObject` on a render worker. Custom entities must
+defer Unity object creation to the main-thread `UnityUpdate` path.
 
-In the current Phoenix build, `EntityManager.DeleteEntity` calls `CleanUp` and
-`OnDelete`, clears `mWrapper` if present, and removes the entity; it does not
-call `DropGameObject`. Custom Unity visuals held outside `mWrapper` therefore
-need explicit cleanup from `OnDelete`. If deletion can occur off the Unity
-main thread, enqueue that cleanup for a main-thread callback rather than
-destroying Unity objects directly from `OnDelete`.
-
-The Icon Signs projector provides a user-confirmed runtime example on this
-build: Build Gun removal cleared its separately anchored hologram after
-`OnDelete` queued cleanup for the plugin's Unity `Update` callback. This
-validates the cleanup pattern for that entity; see the
-[Icon Signs analysis](./icon-signs-analysis.md) for its scope and remaining
-verification.
+In this build, `EntityManager.DeleteEntity` calls `CleanUp` and `OnDelete`,
+clears `mWrapper` when present, and removes the entity. It does not call
+`DropGameObject`. Custom Unity visuals outside `mWrapper` therefore need
+explicit cleanup in `OnDelete`. If deletion can happen off the Unity main
+thread, queue cleanup for a main-thread callback instead of destroying Unity
+objects in `OnDelete`.
 
 ## XML data formats
 
@@ -306,14 +297,15 @@ paths and types:
 | `Xml\Handbook\Materials\*.xml` | `Handbook.MaterialEntry` | `MaterialEntry` | Separate `HandbookXML` loader scans mod material entries and resolves their keys against the loaded item/terrain catalogues. |
 | `Xml\Handbook\{Survival,Creative,AvailableResearch,CompletedResearch}\*.xml` | `Handbook.Chapter` | `Chapter` | Separate `HandbookXML` loader scans these mod handbook chapter folders. |
 
-Do not treat arbitrary XML files as supported mod inputs. The inspected
-Phoenix 1.03c `ModManager` path loads mod `Items.xml`, but does not load mod
-`Research.xml` or `RecipeSets.xml`; those remain base-data inputs. Recipes may
-refer to existing research and scan names, but the inspected XML route does not
-add research definitions. Handbook files are a separate, explicit path in
-`HandbookXML`, not a general `ModManager` XML input. Handbook page paragraphs
-contain literal text and structured links; the XML schema does not provide a
-runtime calculation or placeholder language.
+Only use the XML paths listed above. In Phoenix 1.03c,
+`ModManager` loads mod `Items.xml`, but it does not load mod `Research.xml` or
+`RecipeSets.xml`. Those files remain part of the game's base data. Recipes can
+refer to existing research and scan names, but this XML route cannot add
+research definitions.
+
+`HandbookXML` loads handbook files through a separate path. Handbook
+paragraphs contain literal text and structured links. The XML schema has no
+runtime calculations or placeholders.
 
 ### `mod.config`
 
@@ -327,9 +319,15 @@ The root is `<ModConfiguration>`. The serialized type exposes these fields:
 | `ChangeNode`, `Visability`, `Path`, `Tags` | string |
 | `WorkshopModId` | Steam published-file ID |
 
-`Visability` is the spelling in the assembly. The fields are observed on the
-configuration type; the required fields and defaults for a hand-authored
+The assembly spells the field `Visability`. These fields are present on the
+configuration type, but the required fields and defaults for a hand-written
 manifest have not all been established.
+
+`WorkshopModId` is the Steam PublishedFile ID shown in a Workshop URL's `id`
+query parameter. It is distinct from the author-prefixed mod `Id` and from the
+author prefix in `MyAuthorIds.txt`. For updates to an existing item, keep the
+published-file ID in the local mod's `mod.config` and preserve it in the
+uploaded package; do not create a replacement item just to publish new files.
 
 ### `Xml\TerrainData.xml`
 
@@ -390,21 +388,23 @@ Terrain parser behavior observed in Phoenix:
 - Set `IsOverride` when overriding an existing entry. An override for an
   absent key is ignored; a duplicate new key is ignored unless marked as an
   override. `removeTags` removes tags from an overridden entry.
-- `ModEntityHandler` is runtime-only and marked `[XmlIgnore]`; it is not an XML
-  class-name field. `ObjectName` is accepted by the wrapper. `IconName` names
-  an icon key, not an image path. In the inspected Phoenix build,
-  `ModManager.LoadBlockPreviewIconData` reads PNGs from each mod version's
-  `BlockPreview` folder and uses each filename without extension as the key.
+- `ModEntityHandler` is runtime-only and marked `[XmlIgnore]`. It is not an
+  XML class-name field. `ObjectName` is accepted by the wrapper.
+- `IconName` names an icon key, not an image path. In the inspected build,
+  `ModManager.LoadBlockPreviewIconData` reads PNG files from each version's
+  `BlockPreview` folder. The filename without its extension is the key.
   `ResearchIconAtlas.Resolve` checks those custom textures before the built-in
-  atlas. Set the terrain entry's `IconName` (and a value entry's `IconName`
-  when it has its own icon) to the matching basename, such as
-  `MaddoScientisto.IconSign` for `BlockPreview\MaddoScientisto.IconSign.png`.
-  Use transparent 64x64 PNGs to match the game's icon cells. `GUITexture`
-  remains a separate terrain-atlas index and does not select this UI icon.
-  This loader path is static evidence from `ModManager` and
-  `ResearchIconAtlas` in the current assembly (REA
-  `ev_526a8abd03a2263c568bf9af932ef394c8596fe7f5cd4d73087d5b2673a5f2c4`);
-  verify the resulting icon in-game.
+  atlas. Set the terrain entry's `IconName` to the matching filename. Set a
+  value entry's `IconName` too if that value has its own icon. For example,
+  `MaddoScientisto.IconSign` refers to
+  `BlockPreview\MaddoScientisto.IconSign.png`.
+- Use transparent 64 by 64 PNGs to match the game's icon cells. `GUITexture`
+  is a separate terrain-atlas index and does not select the UI icon.
+
+REA confirmed this loader path in the current `ModManager` and
+`ResearchIconAtlas` assembly:
+`ev_526a8abd03a2263c568bf9af932ef394c8596fe7f5cd4d73087d5b2673a5f2c4`.
+This is static evidence. Check the icon in-game.
 
 ### Recipe XML
 
@@ -427,9 +427,9 @@ file defines:
 | `Stamper` | `StamperRecipes.xml` |
 | `BlastFurnace` | `BlastFurnaceRecipes.xml` |
 
-Each recipe file uses `ArrayOfCraftData` with `CraftData` records. The mod
-loader reads them through `OverrideCraftData[]`, which maps to the same
-element name. The wrapper fields are `Key`, `Delete`, `IsOverride`,
+Each recipe file uses an `ArrayOfCraftData` root with `CraftData` records. The
+mod loader reads them as `OverrideCraftData[]`, which uses the same record
+name. The wrapper fields are `Key`, `Delete`, `IsOverride`,
 `Category`, `Tier`, `CraftedKey`, `CraftedName`, `CraftedAmount`,
 `RecommendedBatches`, `CraftTime`, `Costs`, `ResearchRequirements`,
 `RemoveResearchRequirements`, `ScanRequirements`, `RemoveScanRequirements`,
@@ -464,11 +464,11 @@ Nested recipe elements use the names shown in the shipped data:
 ```
 
 The mod cost wrapper accepts `Key`, `Name`, `Delete`, and nullable `Amount`.
-The base `CraftCost` runtime type also has `ItemType`, `CubeType`, and
-`CubeValue`; these are not fields on the mod override wrapper. Use a unique
-author-prefixed recipe key and references that resolve to game item/value
-keys. The `IsOverride` and `Delete` controls are present in the wrapper; exact
-conflict precedence has not been independently characterized.
+The base `CraftCost` type also has `ItemType`, `CubeType`, and `CubeValue`, but
+the mod override wrapper does not. Give each recipe a unique author-prefixed
+key and refer to item or value keys that exist in the game. The wrapper has
+`IsOverride` and `Delete` controls, but their conflict precedence has not been
+characterized.
 
 ### `Xml\Ores.xml`
 
@@ -480,45 +480,49 @@ record type is `ModCustomOreGenerationParams`; its fields are:
 `PlentifulDensity`, `RapidDensity`, `ProbabilityScalar`, and `OreMin`.
 
 The loader's validation strings require `CubeKey` or `CubeNum`, `MinDepth`,
-`MaxDepth`, and `Zoom`; `ZoomH` is additionally required when `IsStretched`
-is true. The array root shown in the loader table is inferred from its type
-argument and the default `XmlSerializer` array naming convention, not
-validated against a shipped mod example. Units, numeric bounds, and defaults
-for optional ore fields remain unverified.
+`MaxDepth`, and `Zoom`. It also requires `ZoomH` when `IsStretched` is true.
+The array root in the loader table is inferred from the type argument and
+`XmlSerializer` naming rules. No shipped mod example confirms it. Units,
+numeric bounds, and defaults for optional ore fields remain unverified.
 
 ### Evidence and limits
 
-These formats were recovered by static inspection of an earlier Phoenix
-`Assembly-CSharp.dll` snapshot (SHA-256
-`d88e33bc388ee6cf9a7731e5773e6cadee6f74c7a390f8073c7bdc6c956bafd9`; MVID
-`4ba6f739-0e36-4aa2-b3a7-76dd1a351d9b`) and comparison with
-`Default\Data\TerrainData.xml`, `RecipeSets.xml`, and the shipped recipe XML.
-Relevant code includes `XMLParser.ReadXML`, `ModManager.LoadModXmlOres`,
-`TerrainData.LoadEntries`, and `CraftData.LoadEntries`. Static type metadata
-proves accepted field names and loader paths, not that every entry or
-optional field works at runtime. The parser contract was not revalidated
-against the current assembly recorded above. The user has manually confirmed
-that one local mod's terrain and recipe XML load, craft, and place a block; that
-does not validate every field or optional parser path. See the
-[Storage Crates analysis](./storage_crates.md) for the tested example.
+Static inspection of an earlier Phoenix `Assembly-CSharp.dll` established
+these formats. The snapshot's SHA-256 is
+`d88e33bc388ee6cf9a7731e5773e6cadee6f74c7a390f8073c7bdc6c956bafd9`, and its
+MVID is `4ba6f739-0e36-4aa2-b3a7-76dd1a351d9b`. The inspection compared it
+with `Default\Data\TerrainData.xml`, `RecipeSets.xml`, and the shipped recipe
+files. Relevant code includes `XMLParser.ReadXML`,
+`ModManager.LoadModXmlOres`, `TerrainData.LoadEntries`, and
+`CraftData.LoadEntries`.
+
+Static type data confirms accepted field names and loader paths. It does not
+prove every entry or optional field works at runtime. The parser contract has
+not been rechecked against the current assembly described above. One user test
+confirmed that a local mod's terrain and recipe XML loaded and allowed a block
+to be crafted and placed. That test does not cover every field or parser path.
+See [Storage Crates analysis](./storage_crates.md) for its scope.
 
 ## Textures
 
-The mod texture loader references a `Textures` folder with
-`terrain-diffuse.png` and `terrain-normal.png`, and logs that it assigns diffuse
-and normal maps to terrain. This is not evidence that mods can add arbitrary
-UI icons; the supported UI-icon route uses the separate `BlockPreview` folder
-described above. Terrain texture indices and atlas layout are Phoenix-specific;
-do not copy Evolved indices.
+The mod texture loader looks for `Textures\terrain-diffuse.png` and
+`Textures\terrain-normal.png`, then assigns them as terrain maps. This does
+not mean mods can add UI icons through that folder. Use `BlockPreview` for
+custom UI icons. The installed `TerrainUV` maps terrain indices across 14
+columns and 28 rows, using a 146-pixel pitch for 128-pixel tiles with gutters:
+`column = index % 14`, `row = index / 14`. A 16-by-32 contact sheet of
+128-pixel crops does not label Phoenix terrain indices correctly. Terrain
+texture indices and atlas layout are Phoenix-specific; do not copy Evolved
+indices.
 
 ## Verification and limits
 
-These findings combine static inspection of installed assemblies/data with a
-limited user-run test of one local mod. The assistant did not launch or control
-the game. Static presence of a loader or registration method does not prove
-that every package, plugin, UI path, or data entry works at runtime. Test
-changes in a disposable single-player world, check the game's log on failure,
-and verify multiplayer requirements before sharing a mod.
+These findings come from static inspection of installed assemblies and data,
+plus a limited user-run test of one local mod. No game was launched as part of
+this research. Finding a loader or registration method does not prove that
+every package, plugin, UI path, or data entry works. Test changes in a
+disposable single-player world. If something fails, check the game log.
+Verify multiplayer behavior before sharing a mod.
 
 Public references:
 

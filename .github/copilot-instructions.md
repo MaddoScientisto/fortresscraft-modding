@@ -77,6 +77,10 @@
    analysis of a particular example mod in a separate document.
 6. Document verified facts concisely, identify the evidence source, and mark
    unresolved or untested behavior clearly. Keep paths generic.
+7. When asked to update a mod README, also update the matching version
+   package's `mod.config` `<ChangeNode>` in the same change with a concise list
+   of that version's actual changes. Keep it consistent with the README and do
+   not list unimplemented features as completed.
 
 Make surgical changes, preserve existing behavior, and avoid unrelated
 refactors or speculative fixes.

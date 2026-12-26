@@ -6,6 +6,10 @@ Phoenix's baked shoulder animations drive the replacement through a native
 plugin. Remote players, networking, gameplay, and first-person arms/body are
 outside the current scope.
 
+The Steam preview is AI-generated artwork of an original generic avatar. It
+does not depict the character included in the mod. The image-generation tool
+available in Copilot did not expose its model name.
+
 The Unity bundle and plugin build are complete, but the game has not been run
 with this mod. Treat visibility, animation, materials, and lifecycle as
 unverified until the manual test below succeeds.

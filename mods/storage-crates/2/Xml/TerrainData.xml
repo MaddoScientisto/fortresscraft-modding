@@ -6,14 +6,15 @@
     <IconName>StorageCrate</IconName>
     <Description>Simple storage solution. Items must be moved by hand.</Description>
     <LayerType>PrimaryTerrain</LayerType>
-    <TopTexture>4</TopTexture>
-    <SideTexture>4</SideTexture>
-    <BottomTexture>4</BottomTexture>
-    <GUITexture>4</GUITexture>
+    <TopTexture>145</TopTexture>
+    <SideTexture>145</SideTexture>
+    <BottomTexture>145</BottomTexture>
+    <GUITexture>145</GUITexture>
     <isSolid>true</isSolid>
     <isTransparent>false</isTransparent>
     <isHollow>false</isHollow>
     <isColorised>true</isColorised>
+    <isPaintable>true</isPaintable>
     <isGlass>false</isGlass>
     <isPassable>false</isPassable>
     <hasObject>false</hasObject>

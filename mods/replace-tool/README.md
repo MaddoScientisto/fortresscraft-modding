@@ -96,3 +96,7 @@ display, paste charging, area replacement, and returned-block behavior also
 remain runtime checks, including break-yield delivery and scanner colors. The
 transparent 64x64 item icon was AI-generated for
 this mod.
+
+The Steam preview is AI-generated illustrative artwork made with the
+image-generation tool available in Copilot. The tool did not expose the model
+name. It is not a gameplay screenshot.
